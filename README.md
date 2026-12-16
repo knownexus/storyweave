@@ -30,4 +30,4 @@ As a Cloudflare Worker: `server/src/http.mjs` default export (`/mcp`, `/status`)
 
 ## Getting started
 
-See `docs/POPULATING.md` for the order to fill a canon in and `canons/EXAMPLE/` for a small worked example that passes every check. `advance_transcript` (optional per-reply gate for automatic capture) is described in `skills/storyweave/auto-transcript.md`.
+Coming from Pathweave? See `docs/MIGRATING-FROM-PATHWEAVE.md`. See `docs/POPULATING.md` for the order to fill a canon in and `canons/EXAMPLE/` for a small worked example that passes every check. `advance_transcript` (optional per-reply gate for automatic capture) is described in `skills/storyweave/auto-transcript.md`.
