@@ -1,0 +1,37 @@
+# Recovery: failed startup, retries and stale endpoints
+
+Read this when `get_scene_context` or another call did not complete, when the owner says "do it", "retry", "check why" or "trust the repo", or when an answer about the current scene may be out of date.
+
+## A call must actually be attempted
+
+- Never say "I cannot execute the call" or "grounding is incomplete" without a tool call made in this turn. If none was made, make it now. Guessing a platform cause is not a result.
+- An earlier successful call does not satisfy a new start request.
+- On failure, report the returned `code` and `message` once, name the tool, and stop. If the tool is not present in this chat, say that and use the fallback below.
+
+## Common codes
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `CONFIG_REPO`, `GITHUB_NOT_CONFIGURED` | The server has no repository or token | The owner must set `STORYWEAVE_REPO` / `GITHUB_TOKEN`. Do not retry. |
+| `GITHUB_AUTH_FAILED`, `GITHUB_ACCESS_OR_RATE_LIMIT` | Bad token or rate limit | Report; wait or fix the token. |
+| `CANON_UNKNOWN` | Not a registered canon | Use one of `details.registered`. |
+| `SHA_NOT_ON_BRANCH` | Pin is not on the branch | Drop `pinned_sha` and re-ground. |
+| `WRITES_DISABLED` | The server has writes off | Say so; the owner enables `STORYWEAVE_CHECKPOINT_WRITES`. |
+| `CHECKPOINT_CONFLICT` | State, ledger or branch changed after prepare | Nothing was written. Re-read, then prepare again. |
+| `SCENE_UNRESOLVED` | A Location or Present name is not in the registry (or is ambiguous) | Use a registry name/alias; otherwise ask the owner to add it. |
+| `REGISTRY_UNSUPPORTED` | A registry YAML file uses syntax the server will not guess at | Report the file and line; the owner fixes it or runs `scene_registry.py --write`. |
+| `PLAN_INVALID`, `PLAN_EXPIRED` | Plan token rejected or older than an hour | Prepare again. |
+| `RETRIEVAL_BUDGET` | Too many reads | Narrow the question. |
+
+## Fallback: read the repository directly
+
+If the tools are missing or erroring, read the repository with whatever GitHub access you have and pin the commit SHA you read. Order: `control/branch_registry.yaml`, then `canons/<CANON>/00_CURRENT_STATE.md` (saved endpoint and active resume instruction), `11_LIVE_SESSION_LEDGER.md`, `transcripts/packages.yaml`, then the newest `CAP-*` files. Say that you used the fallback and which commit you pinned.
+
+## Is the saved scene current?
+
+Before answering "what is the current scene" or "is this up to date", compare the saved endpoint with the newest capture:
+
+1. Note the endpoint (`TX-…`/`CAP-…` ID and message) in `00_CURRENT_STATE.md`.
+2. List the newest `CAP-*` files. Any capture newer than the endpoint is unsynced.
+3. Say so with the IDs. Never present the saved endpoint as the latest scene when newer captures exist.
+4. Newer captures are exact source, not canon. Read them to describe what happened, labelled unsynced. Promoting them needs an explicit sync or checkpoint, which this plugin does not provide yet: a checkpoint (see [checkpoint saving](checkpoint-save.md)) records the scene as PENDING, and the repository's own maintenance procedure promotes it. Offer that. Never reconstruct missing wording.

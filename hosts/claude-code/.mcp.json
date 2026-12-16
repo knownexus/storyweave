@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "storyweave": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/src/stdio.mjs"],
+      "env": {
+        "STORYWEAVE_REPO": "${STORYWEAVE_REPO:-{{REPO}}}",
+        "STORYWEAVE_BRANCH": "${STORYWEAVE_BRANCH:-{{BRANCH}}}",
+        "GITHUB_TOKEN": "${GITHUB_TOKEN:-}",
+        "GITHUB_WRITE_TOKEN": "${GITHUB_WRITE_TOKEN:-}",
+        "STORYWEAVE_PLAN_SECRET": "${STORYWEAVE_PLAN_SECRET:-}",
+        "STORYWEAVE_CHECKPOINT_WRITES": "${STORYWEAVE_CHECKPOINT_WRITES:-disabled}"
+      }
+    }
+  }
+}

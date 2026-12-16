@@ -1,0 +1,6 @@
+{
+  "name": "{{PLUGIN_NAME}}",
+  "version": "{{VERSION}}",
+  "description": "Storyweave continuity tools and skill for the persistent story \"{{STORY_TITLE}}\": ground the scene from the canon repository, look up cited canon, and save exact transcript captures.",
+  "keywords": ["storyweave", "roleplay", "continuity", "canon"]
+}
