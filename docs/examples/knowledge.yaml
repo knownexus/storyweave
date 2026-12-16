@@ -1,0 +1,3 @@
+# Example knowledge config for the EXAMPLE canon. Copy to config/knowledge.yaml (and adapt) to use it.
+knowledge:
+  player_characters: [Ada Vale]   # the owner plays Ada; drafts must not speak for her

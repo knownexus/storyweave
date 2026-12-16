@@ -1,0 +1,33 @@
+# Storyweave
+
+Generic story-canon framework derived from Pathweave: a Markdown/YAML canon repo,
+validators, a host-neutral MCP server, and ChatGPT/Codex + Claude Code plugin wrappers.
+Story-specific logic lives in `config/`, not in code. See `docs/PLAN.md`.
+
+Status: framework tooling ported (transcripts, scene registry, startup check, calendar, voice lint, validator, CI). The MCP server and host plugins are not started yet. Check everything with `python3 scripts/validate_storyweave.py` and `python3 -m unittest discover -s control/tools -p "test_*.py"`.
+
+## MCP server (`server/`)
+
+Host-neutral, dependency-free ESM (Node 22+). Tools: `get_scene_context` and `continuity_lookup` (read-only), and `capture_visible_tail` (write: dry run by default, and refused unless the server sets `STORYWEAVE_CHECKPOINT_WRITES=enabled`; uses `GITHUB_WRITE_TOKEN` if set).
+Run over stdio: `STORYWEAVE_REPO=owner/name GITHUB_TOKEN=... node server/src/stdio.mjs`.
+As a Cloudflare Worker: `server/src/http.mjs` default export (`/mcp`, `/status`). Test with `cd server && npm test`.
+
+## Claude Code plugin
+
+`python3 scripts/build_hosts.py` assembles `dist/claude-code/` (skill from `skills/storyweave/`, commands and manifests from `hosts/claude-code/`, a copy of the server) and fills in `story.yaml`. Try it with `claude --plugin-dir dist/claude-code`, after exporting `STORYWEAVE_REPO` (or setting `repo:` in `story.yaml`) and a read-only `GITHUB_TOKEN`. Commands: `/storyweave:start`, `/storyweave:lookup`, `/storyweave:transcript`, `/storyweave:checkpoint`. Writes stay off unless you also export `STORYWEAVE_CHECKPOINT_WRITES=enabled` (and, ideally, a separate `GITHUB_WRITE_TOKEN` and a random `STORYWEAVE_PLAN_SECRET`, e.g. `openssl rand -hex 32`; without the latter, checkpoint plans are signed with the write token).
+
+## ChatGPT / Codex plugin and Cloudflare Worker
+
+`python3 scripts/build_hosts.py --host all` also writes `dist/chatgpt-codex/` (manifests and the same skill) and `dist/worker/` (a `wrangler.toml` plus the server, deploy notes in its README). The plugin only carries instructions and the app association; deploy the Worker, connect it as an app, then put the app ID in `story.yaml` under `hosts.chatgpt_codex.app_id`. See `hosts/chatgpt-codex/README.md`.
+
+## Checkpoints
+
+`prepare_checkpoint` (read-only) validates exact edits to a canon's `00_CURRENT_STATE.md` and one PENDING ledger entry and returns an HMAC-signed plan (signed with `STORYWEAVE_PLAN_SECRET`, default the write token; expires in an hour). `save_checkpoint` commits state, ledger and, when the state has a Scene IDs block, the block (regenerated from the Location/Present lines and the registry files, as `scene_registry.py --write` does) and the generated `registry/registry.json` as one commit with a non-force branch update, then re-reads every file. Both need writes enabled.
+
+## Knowledge and draft checks
+
+`get_knowledge_context` reads explicit statements (`X knows / does not know S.`, `X witnessed / was told / remembers S.`, `Only A and B witnessed S.`) from the files listed in `config/knowledge.yaml` and returns them with citations and conflicts. `validate_draft` runs bounded, rule-based checks on a reply before it is shown: `config/voice.yaml` marker, banned-phrase, profanity and alias-leak rules, speaking for `knowledge.player_characters`, and repeats of statements a present character is recorded as not knowing. It returns `BLOCK`, `REVIEW` or `PASS_BOUNDED` and never claims to have read prose for meaning. Both read the registry's `characters.yaml` to know the cast.
+
+## Getting started
+
+See `docs/POPULATING.md` for the order to fill a canon in and `canons/EXAMPLE/` for a small worked example that passes every check. `advance_transcript` (optional per-reply gate for automatic capture) is described in `skills/storyweave/auto-transcript.md`.

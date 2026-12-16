@@ -7,3 +7,9 @@ branches:
     transcript:
       capture_manifest: canons/MAIN/transcripts/live/manifest.yaml
       capture_root: canons/MAIN/transcripts/live/captures
+  EXAMPLE:
+    path: canons/EXAMPLE
+    prefix: EX
+    transcript:
+      capture_manifest: canons/EXAMPLE/transcripts/live/manifest.yaml
+      capture_root: canons/EXAMPLE/transcripts/live/captures

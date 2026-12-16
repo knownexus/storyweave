@@ -1,0 +1,34 @@
+schema: storyweave-transcript-package/v1
+transcript_id: TX-EX-20260302-001
+canon: EXAMPLE
+date: 2026-03-02
+title: Live capture CAP-EX-20260302-000001
+classification: live_capture_chunk
+status: immutable
+canon_effect: evidence_only
+source_original_name: CAP-EX-20260302-000001.md
+source_sha256: 9454754afb38768c2728273331e85796e6d198f1855ab3a1f185cd15df00869c
+notes: |
+  Immutable transcript-only /transcript capture chunk.
+  The CAP file is the exact evidence source; packaging does not rewrite it.
+  overlap_with_previous: 0 (leading messages proven byte-identical to the end of the previous capture stream; index from the next message)
+sharding:
+  target_messages: 100
+  preferred_min_messages: 75
+  preferred_max_messages: 125
+  hard_max_messages: 130
+  preserve_user_assistant_exchange: true
+  range_basis: retained-visible-message-ordinal
+parts:
+  - sequence: 001
+    file: shard-001_messages-0001-0004.md
+    legacy_path: canons/EXAMPLE/transcripts/live/captures/CAP-EX-20260302-000001.md
+    legacy_byte_start: 0
+    legacy_byte_end: 784
+    git_blob: 14b8145d66cf9969ea8a6de72427d16283969408
+    bytes: 784
+    sha256: 9454754afb38768c2728273331e85796e6d198f1855ab3a1f185cd15df00869c
+    message_count: 4
+    messages_start: 0001
+    messages_end: 0004
+    boundary_reason: source-end

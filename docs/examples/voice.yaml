@@ -1,0 +1,9 @@
+# Example voice rules for the EXAMPLE canon. Copy to config/voice.yaml (and adapt) to use them.
+voice:
+  characters:
+    Ada:
+      banned_phrases: [whatever]
+    Bram:
+      swears: false
+  aliases: {}
+  leak_terms: []
