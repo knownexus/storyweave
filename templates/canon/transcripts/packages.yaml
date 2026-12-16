@@ -1,0 +1,4 @@
+schema: storyweave-transcript-package-index/v1
+canon: {{CANON_ID}}
+package_root: transcripts/sessions
+packages: []

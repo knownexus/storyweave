@@ -1,0 +1,85 @@
+import importlib.util
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('validate_storyweave', ROOT / 'scripts/validate_storyweave.py')
+vs = importlib.util.module_from_spec(spec)
+sys.modules['validate_storyweave'] = vs
+spec.loader.exec_module(vs)
+
+
+class ValidateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        for name in ('config', 'control', 'scripts', 'templates', 'canons', 'story.yaml'):
+            src = ROOT / name
+            (shutil.copytree if src.is_dir() else shutil.copy)(src, self.tmp / name)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def errors(self):
+        return vs.validate(self.tmp)
+
+    def has(self, text):
+        return any(text in e for e in self.errors())
+
+    def test_repository_is_valid(self):
+        self.assertEqual(vs.validate(ROOT), [])
+
+    def test_copy_is_valid(self):
+        self.assertEqual(self.errors(), [])
+
+    def test_second_canon_from_init_script_is_valid(self):
+        subprocess.run([sys.executable, str(ROOT / 'scripts/init_canon.py'), 'ALT', '--prefix', 'AL', '--root', str(self.tmp)],
+                       check=True, capture_output=True)
+        self.assertEqual(self.errors(), [])
+
+    def test_missing_canon_file_and_guard(self):
+        (self.tmp / 'canons/MAIN/03_Relationship_Map.md').unlink()
+        self.assertTrue(self.has('03_Relationship_Map.md is missing'))
+        state = self.tmp / 'canons/MAIN/00_CURRENT_STATE.md'
+        state.write_text(state.read_text().replace('MAIN persistent canon only', 'OTHER persistent canon only'))
+        self.assertTrue(self.has('lacks the branch guard'))
+
+    def test_checkpoint_must_be_in_ledger_once_real(self):
+        state = self.tmp / 'canons/MAIN/00_CURRENT_STATE.md'
+        state.write_text(state.read_text().replace('MN-CP-YYYYMMDD-001', 'MN-CP-20260101-001'))
+        self.assertTrue(self.has('not represented in its live ledger'))
+        ledger = self.tmp / 'canons/MAIN/11_LIVE_SESSION_LEDGER.md'
+        ledger.write_text(ledger.read_text() + '\n## MN-CP-20260101-001\n')
+        self.assertFalse(self.has('not represented'))
+
+    def test_registry_problems(self):
+        reg = self.tmp / 'control/branch_registry.yaml'
+        base = reg.read_text()
+        reg.write_text(base.replace('primary: MAIN', 'primary: NOPE'))
+        self.assertTrue(self.has("primary 'NOPE'"))
+        reg.write_text(base + '  TWO:\n    path: canons/TWO\n    prefix: MN\n')
+        self.assertTrue(self.has('prefix MN is used by both'))
+        self.assertTrue(self.has('canons/TWO (canon TWO) does not exist'))
+        reg.write_text(base.replace('canons/MAIN/transcripts/live/captures', 'canons/ELSE/captures'))
+        self.assertTrue(self.has('is outside canons/MAIN/'))
+
+    def test_registry_prefix_tolerates_trailing_comment(self):
+        reg = "primary: AA\nbranches:\n  AA:\n    path: canons/AA\n    prefix: XA   # short id\n"
+        self.assertEqual(vs.parse_registry(reg)[1]['AA']['prefix'], 'XA')
+
+    def test_bad_config_is_reported(self):
+        (self.tmp / 'config/calendar.yaml').write_text('calendar:\n  days_per_year: 0\n')
+        (self.tmp / 'config/voice.yaml').write_text('voice:\n  bogus: 1\n')
+        self.assertTrue(self.has('config/calendar.yaml'))
+        self.assertTrue(self.has('config/voice.yaml'))
+
+    def test_startup_budget(self):
+        (self.tmp / 'canons/MAIN/07_Rules_and_System_Mechanics.md').write_text('x' * (vs.STARTUP_BUDGET + 1))
+        self.assertTrue(self.has('byte budget'))
+
+
+if __name__ == '__main__':
+    unittest.main()

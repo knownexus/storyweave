@@ -1,0 +1,10 @@
+# Location registry. Regenerate lookups with control/tools/scene_registry.py --write
+locations:
+  - id: LOC-todo
+    name: TODO
+    aliases: []
+    parent: null
+    kind: place
+    status: unstated
+    source: TODO
+    note: ""

@@ -1,0 +1,24 @@
+{
+  "schema": "storyweave-scene-registry/v1",
+  "canon": "MAIN",
+  "scene": {
+    "checkpoint": "MN-CP-YYYYMMDD-001",
+    "location_id": "LOC-todo",
+    "present": [],
+    "endpoint": "TX-MN-YYYYMMDD-001#0001"
+  },
+  "locations": [
+    {
+      "id": "LOC-todo",
+      "name": "TODO",
+      "aliases": [],
+      "parent": null,
+      "kind": "place",
+      "status": "unstated",
+      "source": "TODO",
+      "note": "",
+      "path": "TODO"
+    }
+  ],
+  "characters": []
+}

@@ -1,0 +1,10 @@
+# Derived from the CAP-* files by control/tools/import_live_transcript_captures.py
+# (.github/workflows/import_transcripts.yml). Never edit by hand; /transcript only reads it.
+schema: storyweave-live-capture-manifest/v2
+canon: {{CANON_ID}}
+capture_root: canons/{{CANON_ID}}/transcripts/live/captures
+next_sequence: 1
+total_captures: 0
+total_messages: 0
+last_capture: null
+last_message: null
