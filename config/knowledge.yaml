@@ -1,0 +1,18 @@
+# Who knows what. Read by the MCP server's get_knowledge_context and validate_draft.
+# Every key is optional; without this file the defaults below apply.
+knowledge:
+  # Canon-relative files scanned for explicit statements (see skills/storyweave/knowledge-boundaries.md):
+  #   "<Character> knows|now knows|does not know <S>."
+  #   "<Character> witnessed|was told|remembers|cannot remember|does not remember <S>."
+  #   "Only <A>, <B> and <C> witnessed <S>."
+  sources:
+    - 07a_Communication_and_Knowledge_Invariants.md
+    - 01_Character_Bible.md
+    - 03_Relationship_Map.md
+    - 05_Open_Threads.md
+    - 11_LIVE_SESSION_LEDGER.md
+  # Characters the owner plays. validate_draft blocks drafts that put words in their mouths.
+  player_characters: []
+  #  - Ada Vale
+  # Sections whose heading contains one of these words are ignored when scanning.
+  skip_headings: [superseded, historical, example, hypothetical, test fixture]

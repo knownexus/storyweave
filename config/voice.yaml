@@ -1,0 +1,13 @@
+# Per-character voice rules. Read by control/tools/transcript_voice_lint.py (and later the MCP server).
+# Every rule is optional. Findings are review prompts, never proof.
+voice:
+  characters: {}
+  #  Ada:
+  #    marker: "🦋"               # icon that must prefix her lines in the message channel ("> 🦋 **Ada:** ...")
+  #    no_marker: false           # true: she has no icon, so a marked line is an error
+  #    swears: false              # false: flag profanity in her spoken lines (default true)
+  #    banned_phrases: ["whatever"]   # whole-word, case-insensitive
+  aliases: {}                      # cover/persona name as written -> real character name
+  #  "Captain Grey": Bram
+  leak_terms: []                   # said aloud while an alias is in play, e.g. ["Bram Vale", "the Duke"]
+  alias_scene_window: 16           # messages an alias scene lasts after an alias is used

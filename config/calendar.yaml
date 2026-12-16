@@ -1,0 +1,8 @@
+# In-world clock. Read by control/tools/calendar_tool.py (and later the MCP server).
+# Elapsed day 0 is Year 1, Day 1. Display: "<era>, <year_word> N, <day_word> N[, HH:MM <zone>]".
+calendar:
+  era: null              # e.g. "3rd Age"; shown first when set
+  zone: null             # e.g. "UTC" or "MST"; when set, state Time lines must carry HH:MM <zone>
+  year_word: Year
+  day_word: Day
+  days_per_year: 360
