@@ -1,0 +1,25 @@
+{
+  "schema": "storyweave-active-scene/v1",
+  "canon": "MAIN",
+  "grounding_sha": "0000000000000000000000000000000000000000",
+  "saved_endpoint": "TX-MN-20260101-001#0001",
+  "scene": "Fictional example: Ada and Bram argue in the lighthouse kitchen.",
+  "activities": ["Ada is repairing the lamp", "Bram is making tea"],
+  "protected_facts": ["Bram does not know Ada is the keeper's daughter"],
+  "hotspots": [
+    {
+      "id": "bram-knowledge",
+      "severity": "REVIEW_REQUIRED",
+      "patterns": ["Bram[^.\\n]{0,40}\\b(knew|realised|realized)\\b[^.\\n]{0,40}\\bdaughter\\b", "daughter of the keeper"],
+      "source": "canons/MAIN/07a_Communication_and_Knowledge_Invariants.md",
+      "message": "Bram must not learn that Ada is the keeper's daughter yet."
+    },
+    {
+      "id": "lamp-lit-early",
+      "severity": "REVIEW_REQUIRED",
+      "patterns": ["lamp (flared|blazed|roared) to life"],
+      "source": "canons/MAIN/00_CURRENT_STATE.md",
+      "message": "The lamp is not repaired until the checkpoint says so."
+    }
+  ]
+}

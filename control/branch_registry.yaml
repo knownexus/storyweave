@@ -1,0 +1,9 @@
+project: Storyweave
+primary: MAIN
+branches:
+  MAIN:
+    path: canons/MAIN
+    prefix: MN          # short id used in TX-MN-* packages and CAP-MN-* captures (defaults to the canon id)
+    transcript:
+      capture_manifest: canons/MAIN/transcripts/live/manifest.yaml
+      capture_root: canons/MAIN/transcripts/live/captures
