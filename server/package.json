@@ -1,0 +1,13 @@
+{
+  "name": "storyweave-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Host-neutral MCP server for Storyweave canon repositories (read tools first).",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "bin": { "storyweave-mcp": "src/stdio.mjs" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node src/stdio.mjs"
+  }
+}

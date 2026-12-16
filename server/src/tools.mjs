@@ -1,0 +1,157 @@
+import { sceneContext } from './scene.mjs';
+import { continuityLookup } from './search.mjs';
+import { advanceTranscript } from './advance.mjs';
+import { captureVisibleTail } from './capture.mjs';
+import { prepareCheckpoint, saveCheckpoint } from './checkpoint.mjs';
+import { validateDraft } from './draft.mjs';
+import { getKnowledgeContext } from './knowledge.mjs';
+
+const canon = { type: 'string', maxLength: 32, pattern: '^[A-Za-z0-9_-]+$', description: 'Registered canon ID, or omit to use the live registry primary.' };
+const pinned_sha = { type: 'string', pattern: '^[a-f0-9]{40}$', description: 'Optional commit from a previous get_scene_context; omit to ground at the latest head.' };
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
+
+export const tools = [
+  {
+    name: 'get_scene_context',
+    description: 'Call before persistent roleplay. Reads the live canonical branch, resolves the canon from the registry, pins every read to one commit, and returns the saved scene, current state, PENDING ledger entries and provenance.',
+    annotations: READ_ONLY,
+    inputSchema: { type: 'object', properties: { canon, pinned_sha }, additionalProperties: false },
+    run: sceneContext,
+  },
+  {
+    name: 'continuity_lookup',
+    description: 'Search the selected canon at the pinned commit for a name, fact or phrase. Returns cited line windows ranked by lexical match, with authority tier and provenance. A miss is not proof a fact is absent.',
+    annotations: READ_ONLY,
+    inputSchema: {
+      type: 'object',
+      properties: { query: { type: 'string', minLength: 2, maxLength: 500 }, canon, pinned_sha, limit: { type: 'integer', minimum: 1, maximum: 8 } },
+      required: ['query'],
+      additionalProperties: false,
+    },
+    run: continuityLookup,
+  },
+  {
+    name: 'capture_visible_tail',
+    description: 'WRITE (off unless the server sets STORYWEAVE_CHECKPOINT_WRITES=enabled). Saves the exact visible chat tail as one new immutable CAP-* file on the canonical branch, after the owner asks for a transcript save or has opted in to automatic capture. Dry run by default: pass apply: true to commit. Never paraphrase: send the visible messages verbatim. Messages already captured are dropped by proven overlap.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canon,
+        visible_tail: {
+          type: 'array', minItems: 1, maxItems: 200,
+          items: { type: 'object', properties: { role: { type: 'string', enum: ['user', 'assistant'] }, text: { type: 'string', minLength: 1, maxLength: 500000 } }, required: ['role', 'text'], additionalProperties: false },
+        },
+        scene: { type: 'string', maxLength: 80, description: 'A few words naming the scene, for the commit title.' },
+        apply: { type: 'boolean', description: 'false (default): plan only. true: commit the capture.' },
+      },
+      required: ['visible_tail'],
+      additionalProperties: false,
+    },
+    run: captureVisibleTail,
+  },
+  {
+    name: 'prepare_checkpoint',
+    description: 'READ-ONLY preparation of a checkpoint after capture_visible_tail has been committed (writes must be enabled on the server). Proposes exact before/after replacements in the canon\'s 00_CURRENT_STATE.md and one PENDING ledger entry, checks them (new checkpoint ID, saved endpoint naming the latest capture, Scene IDs block, protected lines) and returns a signed plan_token. Nothing is written.',
+    annotations: READ_ONLY,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canon,
+        capture_id: { type: 'string', pattern: '^CAP-[A-Z0-9_]+-\\d{8}-\\d{6}$', description: 'The newest committed capture, from capture_visible_tail.' },
+        scene: { type: 'string', minLength: 1, maxLength: 80, description: 'A few words naming the scene, for the commit title.' },
+        state_edits: {
+          type: 'array', minItems: 1, maxItems: 30,
+          items: { type: 'object', properties: { find: { type: 'string', minLength: 1, maxLength: 20000 }, replace: { type: 'string', maxLength: 20000 } }, required: ['find', 'replace'], additionalProperties: false },
+        },
+        entry: {
+          type: 'object',
+          properties: {
+            title: { type: 'string', minLength: 1, maxLength: 120 },
+            summary: { type: 'string', minLength: 1, maxLength: 2000 },
+            changes: { type: 'array', maxItems: 30, items: { type: 'string', minLength: 1, maxLength: 500 } },
+            uncertainties: { type: 'array', maxItems: 30, items: { type: 'string', minLength: 1, maxLength: 500 } },
+            targets: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 200 } },
+          },
+          required: ['title', 'summary'],
+          additionalProperties: false,
+        },
+      },
+      required: ['capture_id', 'scene', 'state_edits', 'entry'],
+      additionalProperties: false,
+    },
+    run: prepareCheckpoint,
+  },
+  {
+    name: 'save_checkpoint',
+    description: 'WRITE: commit a reviewed prepare_checkpoint plan, only when the owner explicitly asked to checkpoint/save. One atomic commit (state, ledger and generated registry bundle) with a non-force branch update, then every file is re-read at the new commit. Report success only for status SAVED with verified: true.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: { plan_token: { type: 'string', minLength: 20, maxLength: 1000000, description: 'The unchanged plan_token from prepare_checkpoint. Do not show it to the user.' } },
+      required: ['plan_token'],
+      additionalProperties: false,
+    },
+    run: saveCheckpoint,
+  },
+  {
+    name: 'get_knowledge_context',
+    description: 'Who knows what, from explicit canon statements only ("X knows / does not know S.", "X witnessed / was told / remembers S.", "Only A and B witnessed S."). Defaults to the characters on the saved scene\'s Present line. Returns cited facts and conflicts. Absence of a statement is not proof a character does not know something.',
+    annotations: READ_ONLY,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canon, pinned_sha,
+        characters: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 80 }, description: 'Registry names or aliases; omit for the characters present in the saved scene.' },
+        topic: { type: 'string', maxLength: 200, description: 'Only statements sharing words with this topic.' },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+      },
+      additionalProperties: false,
+    },
+    run: getKnowledgeContext,
+  },
+  {
+    name: 'validate_draft',
+    description: 'Bounded, rule-based review of a drafted reply BEFORE you present it: voice rules (config/voice.yaml), alias leaks, speaking for the owner\'s characters (config/knowledge.yaml player_characters), and repeats of statements a present character is recorded as not knowing. Returns BLOCK (revise), REVIEW (use judgment) or PASS_BOUNDED. It does not read prose for meaning and is not approval.',
+    annotations: READ_ONLY,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canon, pinned_sha,
+        draft: { type: 'string', minLength: 1, maxLength: 40000 },
+        recent_context: { type: 'string', maxLength: 40000, description: 'Recent visible messages, so alias scenes and speakers are recognised.' },
+        characters: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 80 }, description: 'Characters whose knowledge to check; default is the saved scene\'s Present line.' },
+      },
+      required: ['draft'],
+      additionalProperties: false,
+    },
+    run: validateDraft,
+  },
+  {
+    name: 'advance_transcript',
+    description: 'Per-reply cadence gate for automatic transcript capture, once before each persistent roleplay reply when the owner has opted in. Supply the exact visible tail since this chat\'s last verified save (starting with its last two captured messages) ending with the current user turn. Every non-control user turn counts once; all visible UTF-8 bytes count toward the size threshold. Below threshold nothing is read or written (WAITING). When due it saves the tail through capture_visible_tail (needs writes enabled) and returns CAPTURED only after the committed bytes were re-read. It cannot watch the chat: if you do not call it, nothing is counted.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canon,
+        visible_tail: {
+          type: 'array', minItems: 1, maxItems: 200,
+          items: { type: 'object', properties: { role: { type: 'string', enum: ['user', 'assistant'] }, text: { type: 'string', minLength: 1, maxLength: 500000 } }, required: ['role', 'text'], additionalProperties: false },
+        },
+        enabled: { type: 'boolean', description: 'false while automatic capture is paused in this chat.' },
+        active_rp: { type: 'boolean', description: 'true only during active persistent roleplay, not setup, testing or a noncanon sandbox.' },
+        exchange_threshold: { type: 'integer', minimum: 1, maximum: 100, description: 'Default 8.' },
+        size_threshold_kb: { type: 'integer', minimum: 1, maximum: 100, description: 'Default 20 (1 KB = 1,000 bytes).' },
+        retry_blocked: { type: 'boolean', description: 'true after a failed or unverified capture: counts are returned but no write is attempted.' },
+        scene: { type: 'string', maxLength: 80 },
+      },
+      required: ['visible_tail', 'enabled', 'active_rp'],
+      additionalProperties: false,
+    },
+    run: advanceTranscript,
+  },
+];
+
+/** Tool definitions as sent to clients (handlers stripped). */
+export const publicTools = () => tools.map(({ run, ...definition }) => definition);

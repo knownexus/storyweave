@@ -1,0 +1,163 @@
+import { fail } from './errors.mjs';
+import { openCanon } from './scene.mjs';
+import { Snapshot, sha256 } from './snapshot.mjs';
+
+const ROLE = /^### (USER|ASSISTANT)[ \t]*\r?$/gm;
+const SCHEMA = 'storyweave-live-capture/v2';
+const CAPTURE_ID = /^CAP-([A-Z0-9_]+)-(\d{8})-(\d{6})$/;
+const RECENT_WINDOW = 64;
+const FILES_BACK = 4; // newest captures read to find proven overlap (bounds GitHub reads)
+const MAX_MESSAGES = 200;
+const encode = (s) => new TextEncoder().encode(s);
+function toBase64(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+/** Split `### USER` / `### ASSISTANT` blocks exactly as control/tools/live_transcript_capture.py does. */
+export function splitMessages(data) {
+  const marks = [...data.matchAll(ROLE)];
+  if (!marks.length) fail('CAPTURE_INVALID', 'Input contains no ### USER / ### ASSISTANT message blocks.');
+  if (data.slice(0, marks[0].index).trim()) fail('CAPTURE_INVALID', 'Unexpected text precedes the first role heading.');
+  return marks.map((m, i) => {
+    let body = data.slice(m.index + m[0].length, marks[i + 1]?.index ?? data.length);
+    body = body.replace(/^(?:\r\n\r\n|\n\n|\r\n|\n)/, '').replace(/[\r\n]+$/, '');
+    return { role: m[1], body };
+  });
+}
+
+export function renderMessages(messages) {
+  return messages.map(({ role, body }) => `### ${role}\n\n${body}\n`).join('\n');
+}
+
+export async function fingerprint(role, body) {
+  return sha256(`${role}\0${body}`);
+}
+
+export function longestProvenOverlap(recent, candidate) {
+  for (let k = Math.min(recent.length, candidate.length); k > 0; k--) {
+    if (recent.slice(-k).every((x, i) => x === candidate[i])) return k;
+  }
+  return 0;
+}
+
+/** Turn the tool's {role,text} list into canonical messages; reject text that would corrupt the format. */
+export function messagesFromTail(tail) {
+  return tail.map(({ role, text }, i) => {
+    const body = text.replace(/[\r\n]+$/, '');
+    ROLE.lastIndex = 0;
+    if (ROLE.test(body)) fail('TAIL_INVALID', `Message ${i + 1} contains a line that looks like a role heading.`);
+    ROLE.lastIndex = 0;
+    if (!body.trim()) fail('TAIL_INVALID', `Message ${i + 1} is empty.`);
+    return { role: role.toUpperCase(), body };
+  });
+}
+
+/** Parse one committed capture (header + messages); throws CAPTURE_INVALID if it is not a valid v2 capture. */
+export function parseCapture(text, canonId, prefix, path) {
+  const first = text.search(/^### (USER|ASSISTANT)[ \t]*\r?$/m);
+  if (first < 0) fail('CAPTURE_INVALID', `${path} contains no visible message blocks.`);
+  const header = text.slice(0, first);
+  const field = (name) => new RegExp(`^${name}:\\s*(\\S+)\\s*$`, 'm').exec(header)?.[1] ?? null;
+  const id = field('capture_id');
+  const m = CAPTURE_ID.exec(id ?? '');
+  if (field('schema') !== SCHEMA && field('schema') !== 'storyweave-live-capture/v1') fail('CAPTURE_INVALID', `${path} has an unsupported capture schema.`);
+  if (field('canon') !== canonId) fail('CAPTURE_INVALID', `${path} canon does not match ${canonId}.`);
+  if (!m || m[1] !== prefix || path.split('/').pop() !== `${id}.md`) fail('CAPTURE_INVALID', `${path} has an invalid capture ID.`);
+  return { id, sequence: Number(m[3]), messages: splitMessages(text.slice(first)) };
+}
+
+export function captureId(prefix, date, sequence) {
+  return `CAP-${prefix}-${date.toISOString().slice(0, 10).replaceAll('-', '')}-${String(sequence).padStart(6, '0')}`;
+}
+
+export function renderCapture({ canon, id, capturedAt, messages }) {
+  return (
+    '# Storyweave Live Transcript Capture\n\n' +
+    `schema: ${SCHEMA}\ncanon: ${canon}\ncapture_id: ${id}\ncaptured_at: ${capturedAt}\n` +
+    'source: exact-visible-chat-tail\n\n## Exact visible messages\n\n' +
+    renderMessages(messages)
+  );
+}
+
+/** PUT contents: creates a new file on the canonical branch (fails with 422 if the path exists). */
+export async function createFile(config, fetcher, path, text, message) {
+  const r = await fetcher(`https://api.github.com/repos/${config.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`, {
+    method: 'PUT',
+    redirect: 'manual',
+    headers: {
+      Authorization: `Bearer ${config.writeToken}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'Storyweave-MCP',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ message, content: toBase64(encode(text)), branch: config.branch }),
+  });
+  if (r.status === 422 || r.status === 409) return { exists: true };
+  if (r.status === 401) fail('GITHUB_AUTH_FAILED', 'GitHub rejected the write token.');
+  if (r.status === 403 || r.status === 404) fail('GITHUB_WRITE_DENIED', 'The token cannot write to the canon repository (needs Contents read/write).');
+  if (!r.ok) fail('GITHUB_UNAVAILABLE', `GitHub write failed (${r.status}).`);
+  const body = await r.json();
+  return { exists: false, commit_sha: body.commit?.sha, blob_sha: body.content?.sha };
+}
+
+function sceneWords(scene) {
+  return String(scene ?? '').replace(/[^\p{L}\p{N} -]/gu, '').trim().split(/\s+/).slice(0, 5).join(' ');
+}
+
+export async function captureVisibleTail(config, fetcher, args) {
+  const apply = args.apply === true;
+  if (apply && !config.writesEnabled) fail('WRITES_DISABLED', 'Writes are off. Set STORYWEAVE_CHECKPOINT_WRITES=enabled on the server to allow captures.');
+  const messages = messagesFromTail(args.visible_tail);
+  const { snapshot, canon } = await openCanon(config, fetcher, { canon: args.canon });
+  if (!canon.capture_root) fail('CAPTURE_NOT_ROUTED', `Canon ${canon.id} has no live-capture routing in the registry.`);
+  const root = canon.capture_root.replace(/\/$/, '');
+
+  // Newest captures first, enough of them to cover the overlap window.
+  const names = (await snapshot.tree())
+    .filter((p) => p.startsWith(`${root}/CAP-`) && p.endsWith('.md') && !p.slice(root.length + 1).includes('/'))
+    .sort();
+  const recentFiles = await Promise.all(names.slice(-FILES_BACK).map((p) => snapshot.read(p)));
+  const parsed = recentFiles.map((f) => parseCapture(f.text, canon.id, canon.prefix, f.path)).sort((a, b) => a.sequence - b.sequence);
+  let recent = [];
+  for (const cap of parsed) {
+    const fps = await Promise.all(cap.messages.map((m) => fingerprint(m.role, m.body)));
+    const overlap = longestProvenOverlap(recent, fps);
+    recent = [...recent, ...fps.slice(overlap)].slice(-RECENT_WINDOW);
+  }
+  const fps = await Promise.all(messages.map((m) => fingerprint(m.role, m.body)));
+  const overlap = longestProvenOverlap(recent, fps);
+  const fresh = messages.slice(overlap);
+  if (!fresh.length) return { status: 'NOOP', canon: canon.id, grounding_sha: snapshot.sha, overlap, message_count: 0, message: 'No new messages: the visible tail is already captured.' };
+
+  const retired = await snapshot.optional(`${root.replace(/\/captures$/, '')}/retired.yaml`);
+  const retiredThrough = Number(/^retired_through_sequence:\s*(\d+)\s*$/m.exec(retired?.text ?? '')?.[1] ?? 0);
+  const manifest = canon.capture_manifest ? await snapshot.optional(canon.capture_manifest) : null;
+  const manifestNext = Number(/^next_sequence:\s*(\d+)\s*$/m.exec(manifest?.text ?? '')?.[1] ?? 1);
+  const listed = names.map((p) => Number(CAPTURE_ID.exec(p.split('/').pop().replace(/\.md$/, ''))?.[3] ?? 0));
+  let sequence = Math.max(manifestNext - 1, retiredThrough, ...listed, 0) + 1;
+
+  const capturedAt = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  const when = new Date(capturedAt);
+  const plan = (seq) => {
+    const id = captureId(canon.prefix, when, seq);
+    return { id, path: `${root}/${id}.md`, text: renderCapture({ canon: canon.id, id, capturedAt, messages: fresh }) };
+  };
+  const first = plan(sequence);
+  const summary = { canon: canon.id, grounding_sha: snapshot.sha, capture_id: first.id, capture_path: first.path, message_count: fresh.length, overlap, provenance: snapshot.provenance() };
+  if (!apply) return { status: 'DRY_RUN', ...summary, message: 'Nothing was written. Call again with apply: true to commit this capture.' };
+
+  const scene = sceneWords(args.scene);
+  for (let attempt = 0; attempt < 3; attempt++, sequence++) {
+    const p = plan(sequence);
+    const title = `${canon.id} transcript: capture CAP ${String(sequence).padStart(6, '0')}${scene ? ' ' + scene : ''}`;
+    const made = await createFile(config, fetcher, p.path, p.text, title);
+    if (made.exists) continue; // another writer took this sequence number: take the next one
+    const check = await new Snapshot(config, fetcher, made.commit_sha).read(p.path);
+    if (check.text !== p.text) fail('CAPTURE_UNVERIFIED', 'The committed capture does not match what was sent; do not report success.', { capture_path: p.path, commit_sha: made.commit_sha });
+    return { status: 'CAPTURED', ...summary, capture_id: p.id, capture_path: p.path, commit_sha: made.commit_sha, verified: true, sha256: check.sha256 };
+  }
+  fail('CAPTURE_CONFLICT', 'Three sequence numbers were taken by other writers; retry.');
+}
