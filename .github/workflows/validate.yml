@@ -1,0 +1,103 @@
+name: Validate Storyweave
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate story, config, registry and canons
+        run: python scripts/validate_storyweave.py
+      - name: Check the scene registry of every registered canon
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for canon in $(grep -oE '^  [A-Z0-9_-]+:\s*$' control/branch_registry.yaml | tr -d ' :'); do
+            python control/tools/scene_registry.py --check --canon "$canon"
+            python control/tools/calendar_tool.py --check --canon "$canon"
+          done
+      - name: Validate transcript package manifests and shards
+        if: ${{ !cancelled() }}
+        run: python control/tools/check_transcript_packages.py
+      - name: Validate immutable live transcript captures
+        if: ${{ !cancelled() }}
+        run: python control/tools/check_live_transcript_captures.py
+      - name: Reject edits to committed live captures
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            echo "No base commit to compare against; skipping."
+            exit 0
+          fi
+          if ! git fetch --quiet --depth=1 origin "$BASE"; then
+            echo "::warning::could not fetch base $BASE; skipping capture immutability check"
+            exit 0
+          fi
+          # A deletion is allowed only for a capture recorded in its canon's live/retired.yaml.
+          changed=$(git diff --name-status --no-renames "$BASE" HEAD -- 'canons/*/transcripts/live/captures/CAP-*.md' | grep -v '^A' || true)
+          bad=""
+          while IFS=$'\t' read -r status path; do
+            [[ -z "$status" ]] && continue
+            retired="${path%/captures/*}/retired.yaml"
+            id=$(basename "$path" .md)
+            if [[ "$status" == D && -f "$retired" ]] && grep -qx "  - capture_id: $id" "$retired"; then
+              continue
+            fi
+            bad+="$status	$path"$'\n'
+          done <<< "$changed"
+          if [[ -n "$bad" ]]; then
+            printf 'Committed CAP-* captures are immutable; only additions and retirements recorded in live/retired.yaml are allowed:\n%s' "$bad" >&2
+            exit 1
+          fi
+      - name: Run tool and script tests
+        if: ${{ !cancelled() }}
+        run: |
+          python -m unittest discover -s control/tools -p 'test_*.py'
+          python -m unittest discover -s tests -p 'test_*.py'
+      - name: Test the MCP server
+        if: ${{ !cancelled() }}
+        working-directory: server
+        run: npm test
+      - name: Build the host plugins and worker kit
+        if: ${{ !cancelled() }}
+        run: python scripts/build_hosts.py --host all
+      - name: Voice lint for inbox exports (warnings only)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for inbox in canons/*/transcripts/inbox; do
+            exports=()
+            for f in "$inbox"/*.md; do [[ "$(basename "$f")" == README.md ]] || exports+=("$f"); done
+            [[ ${#exports[@]} -gt 0 ]] || continue
+            {
+              echo "### Voice lint: $inbox"
+              echo '```'
+              python control/tools/transcript_voice_lint.py "$inbox"
+              echo '```'
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          done
