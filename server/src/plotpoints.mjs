@@ -164,9 +164,9 @@ export async function listPlotPoints(config, fetcher, args) {
 }
 
 // Header of templates/canon/13_PLOT_POINTS.md (embedded: the Worker has no filesystem).
-const HEADER_TEMPLATE = `# Plot Points
+const plotPointsHeader = (canonId) => `# Plot Points
 
-**BRANCH GUARD:** {{CANON_ID}} persistent canon only. Never use this file to update any other canon.
+**BRANCH GUARD:** ${canonId} persistent canon only. Never use this file to update any other canon.
 
 **Purpose:** guided story mode's plan of upcoming beats, so each chapter knows what is due. Managed through the plot point tools; edit by hand only to fix mistakes.
 
@@ -185,7 +185,7 @@ export async function updatePlotPoints(config, fetcher, args) {
   const chapter = currentChapter(await listChapters(snapshot, chapterDirPath(canon, info.guided)));
   const path = `${canon.path}/13_PLOT_POINTS.md`;
   const existing = await snapshot.optional(path);
-  const base = existing ? existing.text : HEADER_TEMPLATE.replaceAll('{{CANON_ID}}', canon.id);
+  const base = existing ? existing.text : plotPointsHeader(canon.id);
   const result = applyPlotPointOps(base, args.ops, { chapter });
   const summary = { canon: canon.id, grounding_sha: snapshot.sha, changes: result.changes, points: result.points };
   if (!apply) return { status: 'DRY_RUN', ...summary, message: 'Nothing was written. Call again with apply: true to commit these changes.' };

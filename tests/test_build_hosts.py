@@ -142,7 +142,7 @@ class BuildHostsTests(unittest.TestCase):
         )
         r = subprocess.run([shutil.which('node'), '-e', script, str(self.out / 'worker/src/http.mjs')], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(r.stdout), {'tools': 8, 'status': 'unavailable', 'nf': 404})
+        self.assertEqual(json.loads(r.stdout), {'tools': 11, 'status': 'unavailable', 'nf': 404})
 
     def test_unfilled_story_warns_but_builds(self):
         shutil.copy(ROOT / 'story.yaml', self.tmp / 'story.yaml')
@@ -169,7 +169,7 @@ class BuildHostsTests(unittest.TestCase):
         ]
         r = subprocess.run([shutil.which('node'), str(server)], input='\n'.join(json.dumps(m) for m in msgs) + '\n', capture_output=True, text=True, env={'PATH': '/usr/bin:/bin:/usr/local/bin'}, timeout=30)
         replies = [json.loads(line) for line in r.stdout.splitlines()]
-        self.assertEqual([t['name'] for t in replies[0]['result']['tools']], ['get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'prepare_checkpoint', 'save_checkpoint', 'get_knowledge_context', 'validate_draft', 'advance_transcript'])
+        self.assertEqual([t['name'] for t in replies[0]['result']['tools']], ['get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'prepare_checkpoint', 'save_checkpoint', 'get_knowledge_context', 'validate_draft', 'advance_transcript', 'list_plot_points', 'update_plot_points', 'save_chapter'])
         self.assertEqual(replies[1]['result']['structuredContent']['code'], 'CONFIG_REPO')
 
 
