@@ -131,7 +131,7 @@ test('protocol methods: initialize, ping, tools/list, notifications, unknown', a
   const list = (await rpc('tools/list')).result.tools;
   assert.deepEqual(list.map((t) => t.name), ['get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'prepare_checkpoint', 'save_checkpoint', 'get_knowledge_context', 'validate_draft', 'advance_transcript', 'list_plot_points', 'update_plot_points']);
   assert.ok(list.every((t) => !('run' in t)));
-  assert.deepEqual(list.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ['capture_visible_tail', 'save_checkpoint', 'advance_transcript']);
+  assert.deepEqual(list.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ['capture_visible_tail', 'save_checkpoint', 'advance_transcript', 'update_plot_points']);
   assert.equal(await handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, { env }), null);
   assert.equal((await rpc('nope')).error.code, -32601);
   assert.equal((await handleRpc({ method: 'x' }, { env })).error.code, -32600);
