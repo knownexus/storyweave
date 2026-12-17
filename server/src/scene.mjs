@@ -1,5 +1,6 @@
 import { parseRegistry, resolveCanon } from './registry.mjs';
 import { Snapshot } from './snapshot.mjs';
+import { loadMode } from './mode.mjs';
 
 const field = (text, re) => re.exec(text)?.[1]?.trim() ?? null;
 
@@ -54,8 +55,11 @@ export async function sceneContext(config, fetcher, args) {
     }
   }
   const pending = pendingEntries(ledger.text);
+  const { mode, guided, warnings } = await loadMode(snapshot);
   return {
     status: 'OK',
+    mode,
+    guided,
     canon: canon.id,
     registered_canons: Object.keys(registry.branches),
     grounding_sha: snapshot.sha,
@@ -67,5 +71,6 @@ export async function sceneContext(config, fetcher, args) {
     on_demand: [rules.path, invariants?.path].filter(Boolean),
     provenance: snapshot.provenance(),
     pin_hint: 'Reuse grounding_sha as pinned_sha for the rest of this scene; omit it to re-ground at the latest head.',
+    ...(warnings.length ? { warnings } : {}),
   };
 }

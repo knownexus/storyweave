@@ -3,6 +3,13 @@ story:
   title: "TODO"
   slug: "todo"
   source_material: []        # series/books this story is based on, if any
+# mode: roleplay   # roleplay | guided
+# guided:           # only read when mode: guided (values shown are the defaults)
+#   pov: []                  # POV character names
+#   tense: past              # past | present
+#   person: third            # first | third
+#   passage_words: [150, 400]
+#   chapter_dir: chapters
 repo:
   owner: "TODO"
   name: "TODO"
