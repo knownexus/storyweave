@@ -4,6 +4,7 @@ import { norm } from './registry-yaml.mjs';
 import { openCanon } from './scene.mjs';
 import { tokens } from './search.mjs';
 import { fail } from './errors.mjs';
+import { loadMode } from './mode.mjs';
 
 const SWEAR = /\b(fuck\w*|shit\w*|bastard\w*|bollocks|damn\w*|arsehole\w*|piss(?:ed|ing)?)\b/i;
 const SPOKEN = /^(?!>)\s*\**([A-Z][\w'-]*(?: [A-Z][\w'-]*)?)\**:\**\s+(.+)$/;
@@ -12,6 +13,7 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const word = (phrase, flags = 'i') => new RegExp(`(?<![\\p{L}\\p{N}_])${escape(phrase)}(?![\\p{L}\\p{N}_])`, `u${flags}`);
 
 export const CHECKS = ['voice marker', 'banned phrases', 'profanity rules', 'alias leaks', 'player-character agency', 'knowledge leakage (bounded)'];
+const GUIDED_CHECKS = CHECKS.filter((c) => c !== 'player-character agency');
 
 /** config/voice.yaml (optional), validated the way transcript_voice_lint.py validates it. */
 export async function loadVoice(snapshot) {
@@ -51,7 +53,7 @@ function dialogue(text, aliases) {
   return out;
 }
 
-export function evaluateDraft({ draft, recentContext = '', voice, knowledge, cfg, cast, characters = null }) {
+export function evaluateDraft({ draft, recentContext = '', voice, knowledge, cfg, cast, characters = null, mode = 'roleplay' }) {
   const issues = [];
   const add = (code, disposition, message, extra = {}) => issues.push({ code, disposition, message, ...extra });
   const lines = dialogue(draft, voice.aliases);
@@ -59,7 +61,7 @@ export function evaluateDraft({ draft, recentContext = '', voice, knowledge, cfg
 
   for (const ln of lines) {
     const rules = voice.characters[ln.speaker] ?? null;
-    if (playerNames.has(norm(ln.speaker)) || playerNames.has(norm(ln.said))) {
+    if (mode !== 'guided' && (playerNames.has(norm(ln.speaker)) || playerNames.has(norm(ln.said)))) {
       add('PLAYER_AGENCY', 'BLOCK', `The draft speaks for ${ln.speaker}, a character the owner plays.`, { line: ln.line, excerpt: ln.text.slice(0, 160) });
     }
     if (rules && ln.marker !== null) {
@@ -108,7 +110,7 @@ export function evaluateDraft({ draft, recentContext = '', voice, knowledge, cfg
     disposition,
     issues,
     coverage: {
-      checks_run: CHECKS,
+      checks_run: mode === 'guided' ? GUIDED_CHECKS : CHECKS,
       config: { voice: voice.configured ? 'config/voice.yaml' : 'none', knowledge: cfg.configured ? 'config/knowledge.yaml' : 'defaults' },
       knowledge_facts_considered: knowledge.facts.length,
       knowledge_conflicts: knowledge.conflicts.length,
@@ -120,9 +122,10 @@ export function evaluateDraft({ draft, recentContext = '', voice, knowledge, cfg
 
 export async function validateDraft(config, fetcher, args) {
   const { snapshot, canon } = await openCanon(config, fetcher, args);
+  const { mode } = await loadMode(snapshot);
   const cfg = await loadKnowledgeConfig(snapshot), voice = await loadVoice(snapshot), cast = await loadCast(snapshot, canon);
   const compiled = await compileKnowledge(snapshot, canon, cfg, cast.characters);
   const asked = args.characters?.length ? args.characters.map((l) => cast.resolve(l)?.name).filter(Boolean) : null;
-  const result = evaluateDraft({ draft: args.draft, recentContext: args.recent_context ?? '', voice, knowledge: compiled, cfg, cast, characters: asked });
-  return { canon: canon.id, grounding_sha: snapshot.sha, ...result };
+  const result = evaluateDraft({ draft: args.draft, recentContext: args.recent_context ?? '', voice, knowledge: compiled, cfg, cast, characters: asked, mode });
+  return { canon: canon.id, mode, grounding_sha: snapshot.sha, ...result };
 }
