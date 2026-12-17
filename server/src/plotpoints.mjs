@@ -9,6 +9,7 @@ export const PP_STATUSES = ['OPEN', 'DUE', 'RESOLVED', 'DROPPED'];
 
 const HEADING = /^## (PP-\d{3,}) — (.+?)\s*$/;
 const FIELD = /^- \*\*([A-Za-z]+):\*\*[ \t]*(.*?)\s*$/;
+const KNOWN = new Set(['type', 'status', 'target', 'involves', 'note', 'added']);
 const bad = (msg) => fail('PLOTPOINTS_INVALID', msg);
 
 function split(text) {
@@ -30,6 +31,10 @@ export function parsePlotPoints(text) {
     if (!cur) return;
     if (!cur.type) bad(`${cur.id} is missing Type.`);
     if (!cur.status) bad(`${cur.id} is missing Status.`);
+    // Keep hand-written lines verbatim, minus the blank lines around them.
+    const ex = cur.extra;
+    while (ex.length && !ex[0].trim()) ex.shift();
+    while (ex.length && !ex.at(-1).trim()) ex.pop();
     points.push(cur);
   };
   for (const line of body) {
@@ -39,13 +44,19 @@ export function parsePlotPoints(text) {
       if (!m) bad('Malformed plot point heading.');
       if (seen.has(m[1])) bad(`Duplicate plot point ID ${m[1]}.`);
       seen.add(m[1]);
-      cur = { id: m[1], title: m[2], type: '', status: '', target: null, involves: [], note: '', added: '' };
+      cur = { id: m[1], title: m[2], type: '', status: '', target: null, involves: [], note: '', added: '', extra: [] };
       continue;
     }
+    if (!cur) continue;
     const f = FIELD.exec(line);
-    if (!f || !cur) continue;
-    const [, key, value] = f;
-    switch (key.toLowerCase()) {
+    const key = f?.[1].toLowerCase();
+    if (!KNOWN.has(key)) {
+      // Unrecognised content (note continuations, extra fields, free text) belongs to this entry.
+      cur.extra.push(line);
+      continue;
+    }
+    const value = f[2];
+    switch (key) {
       case 'type':
         if (!PP_TYPES.includes(value)) bad(`${cur.id} has unknown type.`);
         cur.type = value;
@@ -79,6 +90,7 @@ function renderPoint(p) {
     `- **Involves:** ${p.involves.join(', ')}`,
     `- **Note:** ${p.note}`,
     `- **Added:** ${p.added}`,
+    ...(p.extra?.length ? ['', ...p.extra] : []),
   ].join('\n');
 }
 
@@ -117,7 +129,7 @@ export function applyPlotPointOps(text, ops, ctx) {
         id: `PP-${String(max + 1).padStart(3, '0')}`, title, type: op.type, status: 'OPEN',
         target: checkTarget(op.target),
         involves: (op.involves ?? []).map((s) => oneLine(s, 'involves').replace(/,/g, ' ')).filter(Boolean),
-        note: oneLine(op.note, 'note'), added: `chapter ${ctx.chapter}`,
+        note: oneLine(op.note, 'note'), added: `chapter ${ctx.chapter}`, extra: [],
       };
       points.push(p);
       changes.push(`added ${p.id} (${p.type}): ${p.title}`);

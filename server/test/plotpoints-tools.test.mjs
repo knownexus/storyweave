@@ -201,3 +201,23 @@ test('update_plot_points apply with writes disabled in roleplay is WRITES_DISABL
   const { s } = await callW(guidedFiles({ 'story.yaml': 'mode: roleplay\n' }), { ops: [addOp], apply: true }, env);
   assert.equal(s.code, 'WRITES_DISABLED');
 });
+
+const HAND_PLOT = PLOT.replace('- **Note:** n\n', '- **Note:** n\n  continued by hand\n- **Foo:** bar\n') + '\nFree text the owner wrote at the end.\n';
+const KEPT = ['  continued by hand', '- **Foo:** bar', 'Free text the owner wrote at the end.'];
+
+test('update_plot_points on one point keeps hand-written lines of every point in the committed file', async () => {
+  const { gh, s } = await callW(guidedFiles({ 'canons/MAIN/13_PLOT_POINTS.md': HAND_PLOT }), { ops: [{ op: 'update', id: 'PP-002', status: 'DUE' }], apply: true });
+  assert.equal(s.status, 'UPDATED');
+  const text = gh.files['canons/MAIN/13_PLOT_POINTS.md'];
+  for (const k of KEPT) assert.ok(text.includes(k), `kept ${JSON.stringify(k)}`);
+});
+
+test('save_chapter resolving a point keeps hand-written lines in the committed plot file', async () => {
+  const files = guidedFiles({ 'canons/MAIN/13_PLOT_POINTS.md': HAND_PLOT });
+  const gh = fakeGithub(files);
+  const r = await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'save_chapter', arguments: { title: 'Three', text: 'Rain.', plot_points_resolved: ['PP-002'], apply: true } } }, { env: wenv, fetcher: gh.fetcher });
+  assert.equal(r.result.structuredContent.status, 'SAVED', JSON.stringify(r.result.structuredContent));
+  const text = gh.files['canons/MAIN/13_PLOT_POINTS.md'];
+  assert.match(text, /## PP-002 — Later thing\n\n- \*\*Type:\*\* long-term\n- \*\*Status:\*\* RESOLVED/);
+  for (const k of KEPT) assert.ok(text.includes(k), `kept ${JSON.stringify(k)}`);
+});

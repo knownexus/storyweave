@@ -60,3 +60,45 @@ test('duePlotPoints', () => {
 test('empty file parses to no points', () => {
   assert.deepEqual(parsePlotPoints(HEADER), []);
 });
+
+const HAND = `${HEADER}## PP-001 — Lens
+
+- **Type:** upcoming
+- **Status:** OPEN
+- **Target:** 2
+- **Involves:** Ada
+- **Note:** The lens cracks
+  only when the storm peaks,
+  and nobody sees it.
+- **Foo:** bar
+- **Added:** chapter 1
+
+## PP-002 — Log
+
+- **Type:** long-term
+- **Status:** OPEN
+- **Target:** unscheduled
+- **Involves:**
+- **Note:**
+- **Added:** chapter 1
+
+Owner's aside: maybe the log is forged.
+
+Second paragraph of the aside.
+`;
+
+test('unrecognised entry content survives an update of another point, and apply->parse->apply is stable', () => {
+  const pts = parsePlotPoints(HAND);
+  assert.deepEqual(pts[0].extra, ['  only when the storm peaks,', '  and nobody sees it.', '- **Foo:** bar']);
+  assert.deepEqual(pts[1].extra, ["Owner's aside: maybe the log is forged.", '', 'Second paragraph of the aside.']);
+  const u = applyPlotPointOps(HAND, [{ op: 'update', id: 'PP-002', status: 'DUE' }], ctx);
+  for (const s of ['  only when the storm peaks,', '  and nobody sees it.', '- **Foo:** bar', "Owner's aside: maybe the log is forged.", 'Second paragraph of the aside.']) {
+    assert.ok(u.text.includes(s), `kept ${JSON.stringify(s)}`);
+  }
+  // the aside stays with PP-002 and after PP-001's extras
+  assert.ok(u.text.indexOf("Owner's aside") > u.text.indexOf('## PP-002'));
+  const again = applyPlotPointOps(u.text, [], ctx);
+  assert.equal(again.text, u.text);
+  assert.deepEqual(parsePlotPoints(again.text), parsePlotPoints(u.text));
+  assert.equal(code(() => parsePlotPoints(HAND.replace('- **Foo:** bar', '## bar'))), 'PLOTPOINTS_INVALID');
+});
