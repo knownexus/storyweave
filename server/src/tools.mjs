@@ -6,6 +6,7 @@ import { prepareCheckpoint, saveCheckpoint } from './checkpoint.mjs';
 import { validateDraft } from './draft.mjs';
 import { getKnowledgeContext } from './knowledge.mjs';
 import { listPlotPoints, updatePlotPoints, PP_TYPES, PP_STATUSES } from './plotpoints.mjs';
+import { saveChapter } from './chapters.mjs';
 
 const canon = { type: 'string', maxLength: 32, pattern: '^[A-Za-z0-9_-]+$', description: 'Registered canon ID, or omit to use the live registry primary.' };
 const pinned_sha = { type: 'string', pattern: '^[a-f0-9]{40}$', description: 'Optional commit from a previous get_scene_context; omit to ground at the latest head.' };
@@ -195,6 +196,28 @@ export const tools = [
       additionalProperties: false,
     },
     run: updatePlotPoints,
+  },
+  {
+    name: 'save_chapter',
+    description: 'WRITE, guided story mode only (off unless the server sets STORYWEAVE_CHECKPOINT_WRITES=enabled). Saves a finished chapter\'s final prose as <canon>/<chapter_dir>/NN_<slug>.md with front matter, appends a SAVED ledger entry, and marks plot_points_resolved RESOLVED, all in one atomic, re-read-verified commit. Saved chapters are immutable: revise: true writes a new NN_<slug>.rK.md revision. Text must not contain a line that is only "---" or starts with "## ". Dry run by default: pass apply: true to commit.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canon,
+        number: { type: 'integer', minimum: 1, maximum: 100000, description: 'Chapter number; omit for the current (next unsaved) chapter.' },
+        title: { type: 'string', minLength: 1, maxLength: 200 },
+        text: { type: 'string', minLength: 1, maxLength: 200000, description: 'The chapter\'s final prose, verbatim.' },
+        pov: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 80 }, description: 'POV characters; omit for story.yaml guided.pov.' },
+        plot_points_advanced: { type: 'array', maxItems: 50, items: { type: 'string', pattern: '^PP-\\d{3,}$' } },
+        plot_points_resolved: { type: 'array', maxItems: 50, items: { type: 'string', pattern: '^PP-\\d{3,}$' }, description: 'Set to RESOLVED in the same commit.' },
+        revise: { type: 'boolean', description: 'true: save a new revision of an already saved chapter.' },
+        apply: { type: 'boolean', description: 'false (default): plan only. true: commit the chapter.' },
+      },
+      required: ['title', 'text'],
+      additionalProperties: false,
+    },
+    run: saveChapter,
   },
 ];
 
