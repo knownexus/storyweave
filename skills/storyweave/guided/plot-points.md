@@ -37,7 +37,7 @@ When the owner says "remember this for later", "park this" or similar:
 At session start, tell the owner what is due before writing. During a round:
 
 - **Weave it in** when the owner's direction leaves room and the point's note says how: a hint, a mention, foreshadowing, a small beat in keeping with the scene.
-- **Offer it** in one out-of-character line after the passage when it would change the scene's direction, needs a scene change, or would resolve the point. Wait for the owner.
+- **Offer it** in one out-of-character line after the passage when it would change the scene's direction, needs a scene change, or would resolve the point. Wait for the owner. This is the one line [guided turn](guided-turn.md#each-round) allows after the prose.
 
 Never resolve a point, or make its central event happen, without the owner's direction.
 

@@ -53,7 +53,15 @@ python3 control/tools/calendar_tool.py --check      # state Time line uses confi
 [[She did not hear that conversation.]] explicit retcon / canon replacement
 ```
 
-The reserved controls `[[start]]`, `[[checkpoint]]`, `[[sync]]`, `[[refresh]]` must stand alone; `[[checkpoint this change]]` is a retcon, not the command.
+The reserved controls `[[start]]`, `[[checkpoint]]`, `[[sync]]`, `[[refresh]]`, `[[chapter]]` and `[[mode …]]` must stand alone; `[[checkpoint this change]]` is a retcon, not the command.
+
+## 5a. Story mode
+
+| Command | Effect |
+|---|---|
+| `[[mode guided]]` | This session only: the owner directs and the assistant writes prose passages (no player character). Persist it with `mode: guided` in `story.yaml`; plot point and chapter tools need that. |
+| `[[mode roleplay]]` | This session only: back to roleplay (the owner plays a character). |
+| `[[chapter]]` | Guided mode: close the current chapter: assemble its accepted passages verbatim, then dry-run and, on the owner's word, commit it with `save_chapter`. |
 
 ## 6. Story-specific commands
 

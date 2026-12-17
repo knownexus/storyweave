@@ -17,7 +17,7 @@ If the owner switched with `[[mode guided]]` but `story.yaml` says roleplay, `gu
 1. **Parse the direction.** The owner's plain text is direction at any grain: a line of dialogue, a beat, an event, a reaction, a scene change. It is not an in-story action, and `*asterisks*` have no special meaning. `((double parentheses))` is out-of-character and never story. `[[start]]`, `[[checkpoint]]`, `[[sync]]`, `[[refresh]]`, `[[chapter]]` and `[[mode …]]` are reserved controls; any other `[[text]]` is an explicit retcon.
 2. **Check what the passage depends on.** Same as roleplay: one `get_knowledge_context` when the passage turns on who knows what, one `continuity_lookup` per distinct established fact. Never invent an answer to something canon leaves open. Most rounds need no tool call.
 3. **Write one passage** of `guided.passage_words` words (default 150–400) in the configured POV, tense and person, then **stop and wait**. The owner may ask for longer or shorter. With several POV characters, keep one per passage unless the owner directs a switch.
-4. **Present one final version.** No retractions, no menu of options, no commentary after the prose unless something below needs one out-of-character line.
+4. **Present one final version.** No retractions, no menu of options, no commentary after the prose unless something below needs one out-of-character line. Offering a due plot point after the passage, as [plot points](plot-points.md#due-points) describes, is one such line.
 
 ## How to write it
 
@@ -29,8 +29,8 @@ If the owner switched with `[[mode guided]]` but `story.yaml` says roleplay, `gu
 
 ## Validate
 
-Before presenting a passage that has dialogue or secrets at stake, call `validate_draft` once with it (`characters`: who is present). In guided mode it runs voice, alias and knowledge checks; the player-agency rule does not apply. `BLOCK` means revise and present the revision; `REVIEW` means look at the cited line and use judgment; `PASS_BOUNDED` only means no rule fired. Under a `[[mode guided]]` override of a roleplay story the server still runs the player-agency check: ignore that one finding.
+Before presenting a passage that has dialogue or secrets at stake, call `validate_draft` once with it (`characters`: who is present). Use its voice, alias and knowledge findings; the player-agency rule does not apply in guided writing, so ignore any player-agency finding, whatever mode the server reports. `BLOCK` means revise and present the revision; `REVIEW` means look at the cited line and use judgment; `PASS_BOUNDED` only means no rule fired.
 
 ## Saving
 
-Nothing is saved unless the owner asks or has a standing opt-in. Plot point changes and chapters are dry-run first and applied only on the owner's request; see [plot points](plot-points.md) and [chapters](chapters.md). After a saved chapter, suggest a [checkpoint](../checkpoint-save.md). Never describe a dry run as saved.
+Nothing is saved unless the owner asks or has a standing opt-in. In guided mode chapters, not transcript captures, are the saved unit: do not call `advance_transcript` unless the owner has opted in to automatic capture. Plot point changes and chapters are dry-run first and applied only on the owner's request; see [plot points](plot-points.md) and [chapters](chapters.md). After a saved chapter, offer a capture and [checkpoint](../checkpoint-save.md) in one line, as [chapters](chapters.md) describes. Never describe a dry run as saved.

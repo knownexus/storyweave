@@ -53,7 +53,7 @@ class BuildHostsTests(unittest.TestCase):
         for guide in ('bounded-turn', 'recovery', 'capture', 'auto-transcript', 'checkpoint-save', 'knowledge-boundaries', 'lore-authoring'):
             self.assertTrue((plugin / f'skills/storyweave/{guide}.md').is_file(), guide)
             self.assertIn(f'({guide}.md)', skill)  # every guide is linked from the entry point
-        for cmd in ('start', 'lookup', 'transcript', 'checkpoint'):
+        for cmd in ('start', 'lookup', 'transcript', 'checkpoint', 'plot', 'chapter'):
             text = (plugin / f'commands/{cmd}.md').read_text()
             self.assertTrue(text.startswith('---\ndescription: '), cmd)
         self.assertTrue((plugin / 'server/src/stdio.mjs').is_file())

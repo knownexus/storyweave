@@ -12,7 +12,7 @@ When the owner says `[[chapter]]`, "next chapter" or similar:
 4. **Ask about plot points.** Which points did the chapter move forward (`plot_points_advanced`) and which did it settle (`plot_points_resolved`)? Suggest from `plot_points_due`; the owner decides.
 5. **Dry run.** Call `save_chapter` with `title`, `text`, the plot point lists and `apply` omitted (`number` omitted means the next unsaved chapter; `pov` omitted means `guided.pov`). The `DRY_RUN` result shows `chapter`, `path`, `files` and `ledger_append`. Show the owner the path and plot point changes.
 6. **Save** with the same arguments and `apply: true` only when the owner asks to save, or has a standing opt-in for saving chapters.
-7. **Suggest a checkpoint** after a saved chapter, in one line; follow [checkpoint saving](../checkpoint-save.md) only if the owner asks. The one-line summary can serve as the ledger entry's summary.
+7. **Offer a capture and checkpoint** after a saved chapter, together in one line. A checkpoint is a separate step: `prepare_checkpoint` needs the `capture_id` of a committed `capture_visible_tail`, and guided mode does not capture on its own. Do both only if the owner asks, following [capture](../capture.md) and then [checkpoint saving](../checkpoint-save.md). The one-line summary can serve as the ledger entry's summary.
 
 Then wait. Begin the next chapter only when the owner directs its first passage.
 

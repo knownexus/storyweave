@@ -4,7 +4,7 @@ Generic story-canon framework derived from Pathweave: a Markdown/YAML canon repo
 validators, a host-neutral MCP server, and ChatGPT/Codex + Claude Code plugin wrappers.
 Story-specific logic lives in `config/`, not in code. See `docs/PLAN.md`.
 
-Status: framework tooling ported (transcripts, scene registry, startup check, calendar, voice lint, validator, CI). The MCP server and host plugins are not started yet. Check everything with `python3 scripts/validate_storyweave.py` and `python3 -m unittest discover -s control/tools -p "test_*.py"`.
+Status: framework tooling ported (transcripts, scene registry, startup check, calendar, voice lint, validator, CI), plus the MCP server and Claude Code, ChatGPT/Codex and Worker hosts. Stories run as roleplay or in guided story mode (prose chapters with plot points). Check everything with `python3 scripts/validate_storyweave.py` and `python3 -m unittest discover -s control/tools -p "test_*.py"`.
 
 ## MCP server (`server/`)
 
@@ -14,7 +14,7 @@ As a Cloudflare Worker: `server/src/http.mjs` default export (`/mcp`, `/status`)
 
 ## Claude Code plugin
 
-`python3 scripts/build_hosts.py` assembles `dist/claude-code/` (skill from `skills/storyweave/`, commands and manifests from `hosts/claude-code/`, a copy of the server) and fills in `story.yaml`. Try it with `claude --plugin-dir dist/claude-code`, after exporting `STORYWEAVE_REPO` (or setting `repo:` in `story.yaml`) and a read-only `GITHUB_TOKEN`. Commands: `/storyweave:start`, `/storyweave:lookup`, `/storyweave:transcript`, `/storyweave:checkpoint`. Writes stay off unless you also export `STORYWEAVE_CHECKPOINT_WRITES=enabled` (and, ideally, a separate `GITHUB_WRITE_TOKEN` and a random `STORYWEAVE_PLAN_SECRET`, e.g. `openssl rand -hex 32`; without the latter, checkpoint plans are signed with the write token).
+`python3 scripts/build_hosts.py` assembles `dist/claude-code/` (skill from `skills/storyweave/`, commands and manifests from `hosts/claude-code/`, a copy of the server) and fills in `story.yaml`. Try it with `claude --plugin-dir dist/claude-code`, after exporting `STORYWEAVE_REPO` (or setting `repo:` in `story.yaml`) and a read-only `GITHUB_TOKEN`. Commands: `/storyweave:start`, `/storyweave:lookup`, `/storyweave:transcript`, `/storyweave:checkpoint`, and for guided stories `/storyweave:plot` and `/storyweave:chapter`. Writes stay off unless you also export `STORYWEAVE_CHECKPOINT_WRITES=enabled` (and, ideally, a separate `GITHUB_WRITE_TOKEN` and a random `STORYWEAVE_PLAN_SECRET`, e.g. `openssl rand -hex 32`; without the latter, checkpoint plans are signed with the write token).
 
 ## ChatGPT / Codex plugin and Cloudflare Worker
 
@@ -27,6 +27,10 @@ As a Cloudflare Worker: `server/src/http.mjs` default export (`/mcp`, `/status`)
 ## Knowledge and draft checks
 
 `get_knowledge_context` reads explicit statements (`X knows / does not know S.`, `X witnessed / was told / remembers S.`, `Only A and B witnessed S.`) from the files listed in `config/knowledge.yaml` and returns them with citations and conflicts. `validate_draft` runs bounded, rule-based checks on a reply before it is shown: `config/voice.yaml` marker, banned-phrase, profanity and alias-leak rules, speaking for `knowledge.player_characters`, and repeats of statements a present character is recorded as not knowing. It returns `BLOCK`, `REVIEW` or `PASS_BOUNDED` and never claims to have read prose for meaning. Both read the registry's `characters.yaml` to know the cast.
+
+## Guided story mode
+
+Set `mode: guided` in `story.yaml` (default `roleplay`) and the owner directs while the assistant writes the story as prose, one passage at a time, in the POV, tense, person and passage length set under `guided:`. There is no player character and no plot armour. The owner's intentions for later live as plot points in the canon's `13_PLOT_POINTS.md` (`list_plot_points`, `update_plot_points`); `get_scene_context` reports which are due for the current chapter. `save_chapter` commits a finished chapter verbatim under `guided.chapter_dir` with front matter, a SAVED ledger entry and any resolved plot points in one commit; saved chapters are immutable and revisions are new files. Plot point and chapter writes are dry runs by default and need writes enabled, like checkpoints. In chat, `[[mode guided]]` and `[[mode roleplay]]` switch for one session and `[[chapter]]` closes a chapter. See `skills/storyweave/guided/`.
 
 ## Getting started
 
