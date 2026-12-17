@@ -1,4 +1,7 @@
 import { fail } from './errors.mjs';
+import { openCanon } from './open.mjs';
+import { loadMode, requireGuided } from './mode.mjs';
+import { chapterDirPath, listChapters, currentChapter } from './chapters.mjs';
 
 export const PP_TYPES = ['immediate', 'upcoming', 'long-term'];
 export const PP_STATUSES = ['OPEN', 'DUE', 'RESOLVED', 'DROPPED'];
@@ -142,4 +145,19 @@ export function applyPlotPointOps(text, ops, ctx) {
 export function duePlotPoints(points, currentChapter) {
   return points.filter((p) => (p.status === 'OPEN' || p.status === 'DUE')
     && (p.status === 'DUE' || p.type === 'immediate' || (p.target !== null && p.target <= currentChapter)));
+}
+
+export async function loadPlotPoints(snapshot, canon) {
+  const file = await snapshot.optional(`${canon.path}/13_PLOT_POINTS.md`);
+  return file ? parsePlotPoints(file.text) : [];
+}
+
+export async function listPlotPoints(config, fetcher, args) {
+  const { snapshot, canon } = await openCanon(config, fetcher, args);
+  const info = await loadMode(snapshot);
+  requireGuided(info, 'list_plot_points');
+  const current = currentChapter(await listChapters(snapshot, chapterDirPath(canon, info.guided)));
+  const all = await loadPlotPoints(snapshot, canon);
+  const points = all.filter((p) => (!args.status || p.status === args.status) && (!args.type || p.type === args.type));
+  return { status: 'OK', canon: canon.id, grounding_sha: snapshot.sha, current_chapter: current, points, due: duePlotPoints(all, current) };
 }

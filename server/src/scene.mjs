@@ -1,6 +1,7 @@
-import { parseRegistry, resolveCanon } from './registry.mjs';
-import { Snapshot } from './snapshot.mjs';
 import { loadMode } from './mode.mjs';
+import { openCanon } from './open.mjs';
+import { chapterDirPath, listChapters, currentChapter, lastChapter } from './chapters.mjs';
+import { loadPlotPoints, duePlotPoints } from './plotpoints.mjs';
 
 const field = (text, re) => re.exec(text)?.[1]?.trim() ?? null;
 
@@ -27,12 +28,7 @@ export function pendingEntries(ledgerText) {
   return out;
 }
 
-/** Open a pinned snapshot and resolve the canon from the live registry at that same commit. */
-export async function openCanon(config, fetcher, args) {
-  const snapshot = await Snapshot.open(config, fetcher, args.pinned_sha);
-  const registry = parseRegistry((await snapshot.read('control/branch_registry.yaml')).text);
-  return { snapshot, registry, canon: resolveCanon(registry, args.canon) };
-}
+export { openCanon };
 
 const TEXT_LIMIT = 24_000;
 
@@ -56,6 +52,13 @@ export async function sceneContext(config, fetcher, args) {
   }
   const pending = pendingEntries(ledger.text);
   const { mode, guided, warnings } = await loadMode(snapshot);
+  let extra = {};
+  if (mode === 'guided') {
+    const chapters = await listChapters(snapshot, chapterDirPath(canon, guided));
+    const current = currentChapter(chapters);
+    const points = await loadPlotPoints(snapshot, canon);
+    extra = { current_chapter: current, plot_points_due: duePlotPoints(points, current), last_chapter: lastChapter(chapters) };
+  }
   return {
     status: 'OK',
     mode,
@@ -72,5 +75,6 @@ export async function sceneContext(config, fetcher, args) {
     provenance: snapshot.provenance(),
     pin_hint: 'Reuse grounding_sha as pinned_sha for the rest of this scene; omit it to re-ground at the latest head.',
     ...(warnings.length ? { warnings } : {}),
+    ...extra,
   };
 }

@@ -5,6 +5,7 @@ import { captureVisibleTail } from './capture.mjs';
 import { prepareCheckpoint, saveCheckpoint } from './checkpoint.mjs';
 import { validateDraft } from './draft.mjs';
 import { getKnowledgeContext } from './knowledge.mjs';
+import { listPlotPoints, PP_TYPES, PP_STATUSES } from './plotpoints.mjs';
 
 const canon = { type: 'string', maxLength: 32, pattern: '^[A-Za-z0-9_-]+$', description: 'Registered canon ID, or omit to use the live registry primary.' };
 const pinned_sha = { type: 'string', pattern: '^[a-f0-9]{40}$', description: 'Optional commit from a previous get_scene_context; omit to ground at the latest head.' };
@@ -150,6 +151,17 @@ export const tools = [
       additionalProperties: false,
     },
     run: advanceTranscript,
+  },
+  {
+    name: 'list_plot_points',
+    description: 'Guided story mode only. Lists the canon\'s plot points (13_PLOT_POINTS.md) at the pinned commit, optionally filtered by status or type, with the current chapter number and the plot points that are due now.',
+    annotations: READ_ONLY,
+    inputSchema: {
+      type: 'object',
+      properties: { canon, pinned_sha, status: { type: 'string', enum: PP_STATUSES }, type: { type: 'string', enum: PP_TYPES } },
+      additionalProperties: false,
+    },
+    run: listPlotPoints,
   },
 ];
 
