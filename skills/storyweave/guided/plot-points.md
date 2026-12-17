@@ -41,6 +41,8 @@ At session start, tell the owner what is due before writing. During a round:
 
 Never resolve a point, or make its central event happen, without the owner's direction.
 
+**Unscheduled long-term points never become due on their own.** At each chapter close, after the save, offer in one line to review the plan with `list_plot_points` (for example `status: "OPEN"`), so long-term points come back: the owner may keep, target, mark `DUE` or drop them.
+
 ## Results
 
 | Status | Meaning |
@@ -50,5 +52,8 @@ Never resolve a point, or make its central event happen, without the owner's dir
 | error `WRITES_DISABLED` | The server has writes off. Nothing was written. |
 | error `PLOTPOINT_DUPLICATE`, `PLOTPOINT_UNKNOWN`, `PLOTPOINT_CLOSED`, `PLOTPOINTS_INVALID` | Not saved. Report the code; fix the op or ask the owner. |
 | error `WRONG_MODE` | `story.yaml` is not `mode: guided`. |
+| error `COMMIT_CONFLICT` | The branch moved after you read it. Nothing was written. Re-ground with `get_scene_context`, then dry-run again. |
+| error `COMMIT_UNVERIFIED` | A commit landed (`details.commit_sha`) but did not re-read as sent. Never report it as saved; re-ground, check the files, and tell the owner. |
+| error `CONFIG_INVALID` | `story.yaml` is invalid. Nothing was written. Report the message; the owner fixes `story.yaml`, then re-ground and dry-run again. |
 
 Never claim a save succeeded unless the result says `UPDATED` and `verified: true`.
