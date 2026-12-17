@@ -181,7 +181,7 @@ export const tools = [
               title: { type: 'string', minLength: 1, maxLength: 200, description: 'add: short title.' },
               type: { type: 'string', enum: PP_TYPES },
               status: { type: 'string', enum: PP_STATUSES, description: 'update only.' },
-              target: { type: 'integer', minimum: 0, maximum: 100000, description: 'Chapter number the point is due by.' },
+              target: { type: ['integer', 'null'], minimum: 0, maximum: 100000, description: 'Chapter number the point is due by; null means unscheduled.' },
               involves: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 80 }, description: 'add only.' },
               note: { type: 'string', maxLength: 1000 },
             },

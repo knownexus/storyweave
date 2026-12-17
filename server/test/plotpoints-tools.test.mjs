@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { handleRpc } from '../src/rpc.mjs';
 import { Snapshot } from '../src/snapshot.mjs';
 import { chapterDirPath, listChapters, currentChapter } from '../src/chapters.mjs';
+import { readFileSync } from 'node:fs';
+import { validateArgs } from '../src/validate.mjs';
 import { FILES, fakeGithub } from './fake-github.mjs';
 
 const PLOT = `# Plot Points
@@ -161,4 +163,41 @@ test('update_plot_points update op changes status', async () => {
   const { s } = await callW(guidedFiles(), { ops: [{ op: 'update', id: 'PP-001', status: 'RESOLVED' }], apply: true });
   assert.equal(s.status, 'UPDATED');
   assert.equal(s.points.find((p) => p.id === 'PP-001').status, 'RESOLVED');
+});
+
+test('update_plot_points can set target to null (unscheduled)', async () => {
+  const ops = [{ op: 'update', id: 'PP-001', target: null }];
+  const dry = (await callW(guidedFiles(), { ops })).s;
+  assert.equal(dry.status, 'DRY_RUN');
+  assert.equal(dry.points.find((p) => p.id === 'PP-001').target, null);
+  const { gh, s } = await callW(guidedFiles(), { ops, apply: true });
+  assert.equal(s.status, 'UPDATED');
+  const snap = await Snapshot.open({ repo: 'o/n', branch: 'main', token: 't' }, gh.fetcher);
+  const text = (await snap.read('canons/MAIN/13_PLOT_POINTS.md')).text;
+  assert.match(text, /## PP-001 [^]*?- \*\*Target:\*\* unscheduled/);
+});
+
+test('validateArgs accepts a type array including null; single types unchanged', () => {
+  const schema = { type: 'object', properties: { t: { type: ['integer', 'null'], minimum: 0 } } };
+  validateArgs(schema, { t: null });
+  validateArgs(schema, { t: 3 });
+  assert.throws(() => validateArgs(schema, { t: -1 }), /integer in range/);
+  assert.throws(() => validateArgs(schema, { t: 'x' }), /integer in range/);
+  assert.throws(() => validateArgs({ type: 'object', properties: { t: { type: 'integer' } } }, { t: null }), /integer in range/);
+});
+
+test('created plot file header equals the template (placeholder restored)', async () => {
+  const files = guidedFiles();
+  delete files['canons/MAIN/13_PLOT_POINTS.md'];
+  const { gh } = await callW(files, { ops: [addOp], apply: true });
+  const snap = await Snapshot.open({ repo: 'o/n', branch: 'main', token: 't' }, gh.fetcher);
+  const text = (await snap.read('canons/MAIN/13_PLOT_POINTS.md')).text;
+  const header = text.split('\n\n## PP-')[0].replaceAll('MAIN', '{{CANON_ID}}');
+  const template = readFileSync(new URL('../../templates/canon/13_PLOT_POINTS.md', import.meta.url), 'utf8');
+  assert.equal(header, template.trimEnd());
+});
+
+test('update_plot_points apply with writes disabled in roleplay is WRITES_DISABLED', async () => {
+  const { s } = await callW(guidedFiles({ 'story.yaml': 'mode: roleplay\n' }), { ops: [addOp], apply: true }, env);
+  assert.equal(s.code, 'WRITES_DISABLED');
 });
