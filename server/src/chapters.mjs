@@ -36,10 +36,11 @@ const invalid = (msg) => fail('CHAPTER_INVALID', msg);
 const PP_ID = /^PP-\d{3,}$/;
 const pad = (n) => String(n).padStart(2, '0');
 // JSON strings are valid YAML double-quoted scalars, so quoting cannot break the front matter.
-const q = (s) => JSON.stringify(s);
+// JSON leaves U+007F-U+009F raw, and YAML readers reject (or treat U+0085 as a line break), so escape them.
+const q = (s) => JSON.stringify(s).replace(/[\u007f-\u009f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
-/** One line: newlines and runs of whitespace collapse to a single space. */
-const oneLine = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+/** One line: control characters (C0, DEL, C1), newlines and runs of whitespace collapse to a single space. */
+const oneLine = (value) => String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ').trim();
 
 export function chapterSlug(title) {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
@@ -126,7 +127,7 @@ export async function saveChapter(config, fetcher, args) {
 
   const ledgerPath = `${canon.path}/11_LIVE_SESSION_LEDGER.md`;
   const ledger = await snapshot.read(ledgerPath);
-  const entry = `## ${canon.prefix}-CH-${pad(number)} — ${title}\n**Status:** SAVED\n\n- ${path}\n`;
+  const entry = `## ${canon.prefix}-CH-${pad(number)} — ${title}${revision > 1 ? ` (r${revision})` : ''}\n**Status:** SAVED\n\n- ${path}\n`;
   const files = [
     { path, text: chapter },
     { path: ledgerPath, text: `${ledger.text.trimEnd()}\n\n${entry}` },

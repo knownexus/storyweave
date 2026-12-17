@@ -7,6 +7,9 @@ import { parsePlotPoints } from '../src/plotpoints.mjs';
 import { pendingEntries } from '../src/scene.mjs';
 import { parseYaml } from '../src/config-yaml.mjs';
 import { FILES, fakeGithub } from './fake-github.mjs';
+import { spawnSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const PLOT = `# Plot Points
 
@@ -232,4 +235,31 @@ test('save_chapter slug: lower-case, non-alphanumerics to -, max 40 chars', asyn
   assert.equal(slug, 'a-very-very-long-title-that-goes-on-and');
   const odd = (await save(guidedFiles(), { ...base, title: '¡¿?!' })).s;
   assert.equal(odd.path, 'canons/MAIN/chapters/03_chapter.md');
+});
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const noYaml = spawnSync('python3', ['-c', 'import yaml']).status !== 0;
+
+test('save_chapter: C1 control characters (U+0080-U+009F, U+007F) in title and pov cannot break the validator', { skip: noYaml }, async () => {
+  const { gh, s } = await save(guidedFiles(), { title: 'Storm\u0085Night\u0080\u007f end', text: 'Body.', pov: ['Ada\u009f'], apply: true });
+  assert.equal(s.status, 'SAVED', JSON.stringify(s));
+  const chapter = await readAt(gh, s.path);
+  assert.ok(!/[\u007f-\u009f]/.test(chapter), 'no raw C1 controls in the chapter file');
+  const ledger = await readAt(gh, 'canons/MAIN/11_LIVE_SESSION_LEDGER.md');
+  assert.ok(!/[\u007f-\u009f]/.test(ledger), 'no raw C1 controls in the ledger');
+  assert.equal(frontMatter(chapter).title, 'Storm Night end');
+  const py = "import sys, json; sys.path.insert(0, 'scripts'); from validate_storyweave import check_chapter; t = sys.stdin.read(); print(json.dumps(check_chapter('x', sys.argv[1], t)))";
+  const r = spawnSync('python3', ['-c', py, s.path.split('/').pop()], { cwd: ROOT, input: chapter, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), []);
+});
+
+test('save_chapter: the ledger heading of a revision is marked (rN); revision 1 is not', async () => {
+  const { gh, s } = await save(guidedFiles(), { title: 'Storm', text: 'It poured.', number: 2, revise: true, apply: true });
+  assert.equal(s.status, 'SAVED');
+  assert.equal(s.ledger_append, '## MN-CH-02 — Storm (r2)\n**Status:** SAVED\n\n- canons/MAIN/chapters/02_storm.r2.md\n');
+  const ledger = await readAt(gh, 'canons/MAIN/11_LIVE_SESSION_LEDGER.md');
+  assert.ok(ledger.endsWith('\n\n## MN-CH-02 — Storm (r2)\n**Status:** SAVED\n\n- canons/MAIN/chapters/02_storm.r2.md\n'));
+  const first = await save(guidedFiles(), { ...base });
+  assert.match(first.s.ledger_append, /^## MN-CH-03 — The Storm Breaks\n/);
 });
