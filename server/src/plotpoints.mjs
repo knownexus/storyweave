@@ -1,6 +1,7 @@
 import { fail } from './errors.mjs';
 import { openCanon } from './open.mjs';
 import { loadMode, requireGuided } from './mode.mjs';
+import { commitFiles } from './commit.mjs';
 import { chapterDirPath, listChapters, currentChapter } from './chapters.mjs';
 
 export const PP_TYPES = ['immediate', 'upcoming', 'long-term'];
@@ -160,4 +161,34 @@ export async function listPlotPoints(config, fetcher, args) {
   const all = await loadPlotPoints(snapshot, canon);
   const points = all.filter((p) => (!args.status || p.status === args.status) && (!args.type || p.type === args.type));
   return { status: 'OK', canon: canon.id, grounding_sha: snapshot.sha, current_chapter: current, points, due: duePlotPoints(all, current) };
+}
+
+// Header of templates/canon/13_PLOT_POINTS.md (embedded: the Worker has no filesystem).
+const HEADER_TEMPLATE = `# Plot Points
+
+**BRANCH GUARD:** {{CANON_ID}} persistent canon only. Never use this file to update any other canon.
+
+**Purpose:** guided story mode's plan of upcoming beats, so each chapter knows what is due. Managed through the plot point tools; edit by hand only to fix mistakes.
+
+Fields: **Type** (\`immediate\` = due now, \`upcoming\` = scheduled for a chapter, \`long-term\` = payoff later), **Status** (\`OPEN\`, \`DUE\`, \`RESOLVED\`, \`DROPPED\`), **Target** (chapter number or \`unscheduled\`), **Involves** (comma-separated names), **Note**, **Added** (chapter when created).
+
+---
+`;
+
+export async function updatePlotPoints(config, fetcher, args) {
+  const apply = args.apply === true;
+  if (apply && !config.writesEnabled) fail('WRITES_DISABLED', 'Writes are off. Set STORYWEAVE_CHECKPOINT_WRITES=enabled on the server to allow plot point updates.');
+  if (!Array.isArray(args.ops) || args.ops.length === 0) fail('ARGUMENT_INVALID', 'ops: provide at least one operation.');
+  const { snapshot, canon } = await openCanon(config, fetcher, args);
+  const info = await loadMode(snapshot);
+  requireGuided(info, 'update_plot_points');
+  const chapter = currentChapter(await listChapters(snapshot, chapterDirPath(canon, info.guided)));
+  const path = `${canon.path}/13_PLOT_POINTS.md`;
+  const existing = await snapshot.optional(path);
+  const base = existing ? existing.text : HEADER_TEMPLATE.replaceAll('{{CANON_ID}}', canon.id);
+  const result = applyPlotPointOps(base, args.ops, { chapter });
+  const summary = { canon: canon.id, grounding_sha: snapshot.sha, changes: result.changes, points: result.points };
+  if (!apply) return { status: 'DRY_RUN', ...summary, message: 'Nothing was written. Call again with apply: true to commit these changes.' };
+  const done = await commitFiles(config, fetcher, snapshot, [{ path, text: result.text }], `${canon.id} plot points: ${result.changes[0]}`);
+  return { status: 'UPDATED', ...summary, commit_sha: done.commit_sha, verified: true };
 }

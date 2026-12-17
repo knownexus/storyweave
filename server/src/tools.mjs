@@ -5,7 +5,7 @@ import { captureVisibleTail } from './capture.mjs';
 import { prepareCheckpoint, saveCheckpoint } from './checkpoint.mjs';
 import { validateDraft } from './draft.mjs';
 import { getKnowledgeContext } from './knowledge.mjs';
-import { listPlotPoints, PP_TYPES, PP_STATUSES } from './plotpoints.mjs';
+import { listPlotPoints, updatePlotPoints, PP_TYPES, PP_STATUSES } from './plotpoints.mjs';
 
 const canon = { type: 'string', maxLength: 32, pattern: '^[A-Za-z0-9_-]+$', description: 'Registered canon ID, or omit to use the live registry primary.' };
 const pinned_sha = { type: 'string', pattern: '^[a-f0-9]{40}$', description: 'Optional commit from a previous get_scene_context; omit to ground at the latest head.' };
@@ -162,6 +162,39 @@ export const tools = [
       additionalProperties: false,
     },
     run: listPlotPoints,
+  },
+  {
+    name: 'update_plot_points',
+    description: 'WRITE, guided story mode only (off unless the server sets STORYWEAVE_CHECKPOINT_WRITES=enabled). Adds plot points or updates the status, type, target or note of open ones in 13_PLOT_POINTS.md (created if absent). Dry run by default: pass apply: true to commit as one atomic, re-read-verified commit.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canon,
+        ops: {
+          type: 'array', minItems: 1, maxItems: 20,
+          items: {
+            type: 'object',
+            properties: {
+              op: { type: 'string', enum: ['add', 'update'] },
+              id: { type: 'string', pattern: '^PP-\\d{3,}$', description: 'update: the plot point ID.' },
+              title: { type: 'string', minLength: 1, maxLength: 200, description: 'add: short title.' },
+              type: { type: 'string', enum: PP_TYPES },
+              status: { type: 'string', enum: PP_STATUSES, description: 'update only.' },
+              target: { type: 'integer', minimum: 0, maximum: 100000, description: 'Chapter number the point is due by.' },
+              involves: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 80 }, description: 'add only.' },
+              note: { type: 'string', maxLength: 1000 },
+            },
+            required: ['op'],
+            additionalProperties: false,
+          },
+        },
+        apply: { type: 'boolean', description: 'false (default): plan only. true: commit the change.' },
+      },
+      required: ['ops'],
+      additionalProperties: false,
+    },
+    run: updatePlotPoints,
   },
 ];
 

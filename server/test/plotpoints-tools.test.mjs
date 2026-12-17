@@ -86,3 +86,79 @@ test('scene context gains guided fields only in guided mode', async () => {
   const rp = (await call(guidedFiles({ 'story.yaml': 'mode: roleplay\n' }), 'get_scene_context')).r.result.structuredContent;
   for (const k of ['current_chapter', 'plot_points_due', 'last_chapter']) assert.ok(!(k in rp));
 });
+
+const wenv = { ...env, GITHUB_WRITE_TOKEN: 'ghp_write', STORYWEAVE_CHECKPOINT_WRITES: 'enabled' };
+const callW = async (files, args, e = wenv, tweak = () => {}) => {
+  const gh = fakeGithub(files);
+  tweak(gh);
+  const r = await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_plot_points', arguments: args } }, { env: e, fetcher: gh.fetcher });
+  return { r, gh, s: r.result.structuredContent };
+};
+const addOp = { op: 'add', title: 'The bridge falls', type: 'upcoming', target: 4, involves: ['Ada'], note: 'big' };
+
+test('update_plot_points dry run writes nothing', async () => {
+  const { gh, s } = await callW(guidedFiles(), { ops: [addOp] });
+  assert.equal(s.status, 'DRY_RUN');
+  assert.equal(gh.git.refUpdates.length, 0);
+  assert.deepEqual(s.changes, ['added PP-003 (upcoming): The bridge falls']);
+  assert.equal(s.points.length, 3);
+});
+
+test('update_plot_points apply with writes disabled', async () => {
+  const { s } = await callW(guidedFiles(), { ops: [addOp], apply: true }, env);
+  assert.equal(s.code, 'WRITES_DISABLED');
+});
+
+test('update_plot_points apply commits one verified file, non-force', async () => {
+  const { gh, s } = await callW(guidedFiles(), { ops: [addOp], apply: true });
+  assert.equal(s.status, 'UPDATED');
+  assert.equal(s.verified, true);
+  assert.ok(s.commit_sha);
+  assert.equal(gh.git.refUpdates.length, 1);
+  const u = gh.git.refUpdates[0];
+  assert.equal(u.force, false);
+  assert.deepEqual(u.paths, ['canons/MAIN/13_PLOT_POINTS.md']);
+  assert.equal(u.message, 'MAIN plot points: added PP-003 (upcoming): The bridge falls');
+});
+
+test('update_plot_points creates a missing file from the template header', async () => {
+  const files = guidedFiles();
+  delete files['canons/MAIN/13_PLOT_POINTS.md'];
+  const { gh, s } = await callW(files, { ops: [addOp], apply: true });
+  assert.equal(s.status, 'UPDATED');
+  assert.deepEqual(gh.git.refUpdates[0].paths, ['canons/MAIN/13_PLOT_POINTS.md']);
+  assert.equal(s.points[0].id, 'PP-001');
+});
+
+test('update_plot_points header names the real canon id', async () => {
+  const files = guidedFiles();
+  delete files['canons/MAIN/13_PLOT_POINTS.md'];
+  const { gh, s } = await callW(files, { ops: [addOp], apply: true });
+  const snap = await Snapshot.open({ repo: 'o/n', branch: 'main', token: 't' }, gh.fetcher);
+  const text = (await snap.read('canons/MAIN/13_PLOT_POINTS.md')).text;
+  assert.match(text, /^# Plot Points\n\n\*\*BRANCH GUARD:\*\* MAIN persistent canon only/);
+  assert.ok(!text.includes('{{'));
+  assert.ok(s.status === 'UPDATED');
+});
+
+test('update_plot_points rejects empty ops', async () => {
+  const { r, s } = await callW(guidedFiles(), { ops: [] });
+  assert.equal(r.result.isError, true);
+  assert.equal(s.code, 'ARGUMENT_INVALID');
+});
+
+test('update_plot_points is WRONG_MODE in roleplay', async () => {
+  const { s } = await callW(guidedFiles({ 'story.yaml': 'mode: roleplay\n' }), { ops: [addOp] });
+  assert.equal(s.code, 'WRONG_MODE');
+});
+
+test('update_plot_points reports COMMIT_CONFLICT when the branch advanced', async () => {
+  const { s } = await callW(guidedFiles(), { ops: [addOp], apply: true }, wenv, (gh) => { gh.git.advanceOnRef = true; });
+  assert.equal(s.code, 'COMMIT_CONFLICT');
+});
+
+test('update_plot_points update op changes status', async () => {
+  const { s } = await callW(guidedFiles(), { ops: [{ op: 'update', id: 'PP-001', status: 'RESOLVED' }], apply: true });
+  assert.equal(s.status, 'UPDATED');
+  assert.equal(s.points.find((p) => p.id === 'PP-001').status, 'RESOLVED');
+});
