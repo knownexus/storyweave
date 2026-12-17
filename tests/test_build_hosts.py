@@ -68,8 +68,29 @@ class BuildHostsTests(unittest.TestCase):
         text = ''.join(p.read_text() for p in (self.out / 'claude-code').rglob('*.md'))
         mentioned = set(re.findall(r'`([a-z]+_[a-z_]+)`', text)) & {
             'get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'validate_draft', 'get_knowledge_context',
-            'advance_transcript', 'prepare_checkpoint', 'save_checkpoint', 'prepare_handoff', 'render_character'}
+            'advance_transcript', 'prepare_checkpoint', 'save_checkpoint', 'prepare_handoff', 'render_character',
+            'list_plot_points', 'update_plot_points', 'save_chapter'}
         self.assertEqual(mentioned - server_tools, set(), 'the skill names a tool the server does not provide')
+
+    def test_guided_guides_ship_and_links_resolve(self):
+        self.set_hosts()
+        for host, sub in (('claude-code', 'claude-code'), ('chatgpt-codex', 'chatgpt-codex')):
+            r = self.build('--host', host)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            skill_dir = self.out / sub / 'skills/storyweave'
+            for guide in ('guided-turn', 'plot-points', 'chapters'):
+                self.assertTrue((skill_dir / f'guided/{guide}.md').is_file(), f'{host}: guided/{guide}.md')
+            skill = (skill_dir / 'SKILL.md').read_text()
+            self.assertIn('(guided/guided-turn.md)', skill, f'{host}: SKILL.md routes guided mode')
+            self.assertIn('guided', skill.split('\n---\n', 1)[0], f'{host}: description mentions guided writing')
+            for doc in [skill_dir / 'SKILL.md', *sorted((skill_dir / 'guided').glob('*.md'))]:
+                for link in re.findall(r'\]\(([^)#\s]+\.md)(?:#[^)]*)?\)', doc.read_text()):
+                    if '://' in link:
+                        continue
+                    self.assertTrue((doc.parent / link).resolve().is_file(), f'{host}: {doc.name} links to missing {link}')
+            guided_text = ''.join(p.read_text() for p in (skill_dir / 'guided').glob('*.md'))
+            for tool in ('get_scene_context', 'validate_draft', 'update_plot_points', 'list_plot_points', 'save_chapter'):
+                self.assertIn(f'`{tool}`', guided_text, f'{host}: guided guides name {tool}')
 
     def set_hosts(self, app_id='asdk_app_abc123', website='https://lighthouse.example/'):
         story = (self.tmp / 'story.yaml').read_text()

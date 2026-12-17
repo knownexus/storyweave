@@ -1,7 +1,14 @@
 ---
 name: storyweave
-description: Ground and review continuity for the persistent story "{{STORY_TITLE}}". Use when starting or continuing persistent roleplay in this story, checking an established fact, or saving an exact transcript capture.
+description: Ground and review continuity for the persistent story "{{STORY_TITLE}}". Use when starting or continuing persistent roleplay or guided story writing in this story, checking an established fact, saving an exact transcript capture, or keeping plot points and chapters.
 ---
+
+## Mode
+
+A story is either **roleplay** (the owner plays a character, you play the world) or **guided** (the owner directs, you write the story as prose). Read `mode` from `get_scene_context`; the owner's `[[mode guided]]` or `[[mode roleplay]]` overrides it for this session only (persisting it is an edit to `story.yaml`).
+
+- `roleplay`: follow the rest of this file and its guides exactly as written.
+- `guided`: read [guided turn](guided/guided-turn.md) first. It replaces "Normal turn" below; the tools, authority and shared guides still apply.
 
 This skill keeps a long-running collaborative story consistent with its canon repository. The canon lives in a GitHub repository; the Storyweave MCP tools read it at one pinned commit and can save exact transcript captures. The tools retrieve evidence and save authorized data. **You write the story.** There is no tool that advances the scene.
 
@@ -19,6 +26,9 @@ Read [bounded turn procedure](bounded-turn.md) first. If a tool failed, the owne
 | `advance_transcript` | write | Optional per-reply gate for automatic capture: counts the unsaved tail and saves it when the owner's thresholds are reached. Only with the owner's opt-in. |
 | `prepare_checkpoint` | read | Propose exact edits to the canon's current state plus one PENDING ledger entry, validate them, and return a signed plan. Writes nothing. |
 | `save_checkpoint` | write | Commit a reviewed plan as one atomic commit and verify it. Only on the owner's explicit request. |
+| `list_plot_points` | read | Guided mode only. The owner's plot points, the current chapter and the points due now. |
+| `update_plot_points` | write | Guided mode only. Add plot points or change their status, type, target or note. Dry run unless `apply: true`. |
+| `save_chapter` | write | Guided mode only. Save a finished chapter's prose as a chapter file with a ledger entry. Dry run unless `apply: true`. |
 
 ## Authority
 
@@ -27,7 +37,7 @@ The live canonical branch overrides your memory, summaries and earlier conversat
 ## Normal turn
 
 1. **Ground once per scene.** Call `get_scene_context` at the start of a session, on an explicit start/refresh, or when the scene changes; reuse its `grounding_sha` as `pinned_sha` afterwards. If the repository cannot be verified, do not resume persistent roleplay.
-2. **Parse the turn.** `*asterisks*` are actions, plain text is speech, `((double parentheses))` is out-of-character and never an in-story event or character knowledge. `[[start]]`, `[[checkpoint]]`, `[[sync]]` and `[[refresh]]` are reserved controls; any other `[[text]]` is an explicit retcon.
+2. **Parse the turn.** `*asterisks*` are actions, plain text is speech, `((double parentheses))` is out-of-character and never an in-story event or character knowledge. `[[start]]`, `[[checkpoint]]`, `[[sync]]`, `[[refresh]]` and `[[mode …]]` are reserved controls; any other `[[text]]` is an explicit retcon.
 3. **Check what the reply depends on.** For anything a character may or may not know, call `get_knowledge_context` once for the characters involved. For an established fact, promise, relationship, hidden knowledge or exact wording, use `continuity_lookup` once per distinct fact and reuse what you already opened. Preserve unknowns: never invent an answer to something canon leaves open.
 4. **Write the reply.** Keep each character's own voice, motives and agency; never decide for the owner's character. One final version, no retractions.
    Before presenting a draft that has dialogue, secrets or a roleplay-voice rule at stake, call `validate_draft` once with it. `BLOCK` means revise and present the revision; `REVIEW` means look at the cited line and use judgment; `PASS_BOUNDED` only means no rule fired. Never describe the result as approval.
