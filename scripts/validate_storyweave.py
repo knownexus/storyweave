@@ -37,9 +37,13 @@ DEFAULT_CHAPTER_DIR = "chapters"
 def check_guided(story: dict) -> tuple[list[str], str]:
     """Mirror server/src/mode.mjs: returns (errors, chapter_dir)."""
     errs: list[str] = []
-    mode = story.get("mode", "roleplay")
+    mode = story.get("mode")
+    if mode is None:
+        mode = "roleplay"
     if mode not in MODES:
         errs.append(f"story.yaml: mode must be one of {', '.join(MODES)}")
+    if mode != "guided":
+        return errs, DEFAULT_CHAPTER_DIR  # guided: is ignored unless mode is guided (as in mode.mjs)
     raw = story.get("guided")
     if raw is None:
         return errs, DEFAULT_CHAPTER_DIR
@@ -48,7 +52,9 @@ def check_guided(story: dict) -> tuple[list[str], str]:
     for k in raw:
         if k not in GUIDED_FIELDS:
             errs.append(f"story.yaml: unknown guided field {k}")
-    pov = raw.get("pov") or []
+    pov = raw.get("pov")
+    if pov is None:
+        pov = []
     if not isinstance(pov, list) or not all(isinstance(p, str) and p for p in pov):
         errs.append("story.yaml: guided.pov must be a list of names")
     if raw.get("tense", "past") not in ("past", "present"):
@@ -60,8 +66,9 @@ def check_guided(story: dict) -> tuple[list[str], str]:
             or not all(isinstance(n, int) and not isinstance(n, bool) and n > 0 for n in w) or w[0] > w[1]):
         errs.append("story.yaml: guided.passage_words must be [min, max] positive integers with min <= max")
     d = raw.get("chapter_dir", DEFAULT_CHAPTER_DIR)
-    if not isinstance(d, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", d):
-        errs.append("story.yaml: guided.chapter_dir must be a simple directory name (letters, digits, _ and -)")
+    if (not isinstance(d, str) or not d or d.startswith("/") or "\\" in d
+            or any(seg in ("..", "", ".") for seg in d.split("/"))):
+        errs.append("story.yaml: guided.chapter_dir must be a relative path inside the repo")
         d = DEFAULT_CHAPTER_DIR
     return errs, d
 
@@ -70,6 +77,13 @@ def check_plot_points(rel: str, text: str) -> list[str]:
     errs: list[str] = []
     seen: set[str] = set()
     cur = None  # [id, has_type, has_status]
+    lines = text.replace("\r\n", "\n").split("\n")
+    first = next((i for i, l in enumerate(lines) if l.startswith("## PP-")), None)
+    if first is None:
+        if any(l.startswith("## ") for l in lines):
+            errs.append(f"{rel}: unrecognised '## ' heading")
+        return errs
+    # everything before the first '## PP-' is an opaque header (as in plotpoints.mjs)
 
     def finish():
         if cur:
@@ -77,7 +91,7 @@ def check_plot_points(rel: str, text: str) -> list[str]:
                 errs.append(f"{rel}: {cur[0]} is missing Type")
             if not cur[2]:
                 errs.append(f"{rel}: {cur[0]} is missing Status")
-    for line in text.replace("\r\n", "\n").split("\n"):
+    for line in lines[first:]:
         if line.startswith("## "):
             finish()
             m = PP_HEADING.match(line)

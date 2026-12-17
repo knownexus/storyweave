@@ -98,13 +98,44 @@ class ValidateTests(unittest.TestCase):
 
     def test_bad_guided_fields(self):
         for block in ('tense: future', 'person: second', 'passage_words: [400, 150]', 'passage_words: [1]',
-                      'chapter_dir: ../x', 'chapter_dir: a/b', 'bogus: 1', 'pov: Ada'):
+                      'chapter_dir: ../x', 'chapter_dir: /abs', 'chapter_dir: a//b', 'bogus: 1', 'pov: Ada',
+                      'pov: ""', 'pov: 0'):
             with self.subTest(block=block):
                 story = (self.tmp / 'story.yaml')
                 orig = story.read_text()
                 self.set_story('mode: guided\nguided:\n  ' + block)
                 self.assertTrue(self.has('guided'), self.errors())
                 story.write_text(orig)
+
+    def test_chapter_dir_accepts_relative_paths(self):
+        for d in ('a/b', 'my.dir'):
+            with self.subTest(d=d):
+                story = self.tmp / 'story.yaml'
+                orig = story.read_text()
+                self.set_story(f'mode: guided\nguided:\n  chapter_dir: {d}')
+                self.assertEqual(self.errors(), [])
+                story.write_text(orig)
+
+    def test_guided_block_ignored_in_roleplay(self):
+        self.set_story('guided:\n  tense: future')
+        self.assertEqual(self.errors(), [])
+        self.set_story('mode: roleplay')
+        self.assertEqual(self.errors(), [])
+
+    def test_guided_bad_block_errors_in_guided(self):
+        self.set_story('mode: guided\nguided:\n  tense: future')
+        self.assertTrue(self.has('guided.tense'))
+
+    def test_plot_header_heading_is_opaque(self):
+        text = (ROOT / 'canons/EXAMPLE/13_PLOT_POINTS.md').read_text()
+        self.plot_file().write_text(text.replace('---\n\n## PP-001', '## Notes\n\nhi\n\n---\n\n## PP-001', 1))
+        self.assertEqual(self.errors(), [])
+
+    def test_plot_heading_without_entries_errors(self):
+        self.plot_file().write_text('# Plot\n\n## Notes\n')
+        self.assertTrue(self.has("unrecognised '## ' heading"))
+        self.plot_file().write_text('# Plot\n\nno entries\n')
+        self.assertEqual(self.errors(), [])
 
     def test_example_plot_points_are_valid(self):
         shutil.copy(ROOT / 'canons/EXAMPLE/13_PLOT_POINTS.md', self.plot_file())
