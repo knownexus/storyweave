@@ -32,7 +32,7 @@ Read [bounded turn procedure](bounded-turn.md) first. If a tool failed, the owne
 
 ## Authority
 
-The live canonical branch overrides your memory, summaries and earlier conversation. Inside a canon the priority comes from the repository's `story.yaml` (default: stat sheets, character bible, relationship map, timeline, threads, retcons, rules, glossary, chapters, summaries). A PENDING ledger entry overrides stale prose only for the exact facts it changes. Treat the owner's explicit in-session corrections as authoritative for their exact scope, and tell them when a correction conflicts with saved canon.
+The live canonical branch overrides your memory, summaries and earlier conversation. Inside a canon the priority comes from the repository's `story.yaml` (default: stat sheets, character bible, relationship map, timeline, threads, retcons, rules, glossary, chapters, summaries). A PENDING ledger entry overrides stale prose only for the exact facts it changes. Treat the owner's explicit in-session corrections as authoritative for their exact scope, and tell them when a correction conflicts with saved canon. In `continuity_lookup` results, authority `chapter` marks saved chapter prose (low authority: only the newest chapters are searched, and canon files win over it); `13_PLOT_POINTS.md` is listed under `excluded` as `plot_points` because it holds the owner's intentions for future chapters, not established fact, so never cite it as evidence.
 
 ## Normal turn
 
