@@ -124,8 +124,12 @@ def check_no_placeholders(dest: Path) -> None:
 
 def build_chatgpt_codex(root: Path, out: Path, values: dict) -> Path:
     dest = fresh(out / "chatgpt-codex")
+    if values["STORY_TITLE"] == "TODO":
+        values = {**values, "STORY_TITLE": "Storyweave"}
     title, name, app_id = values["STORY_TITLE"], values["PLUGIN_NAME"], values["_app_id"]
     description = f'Continuity tools and instructions for the persistent story "{title}": ground the scene from the canon repository, look up cited canon, and save exact transcript captures.'
+    if not values["REPO"]:
+        description = "List and switch between private stories, check continuity, and save approved changes to the selected repository."
     interface = {
         "capabilities": [],
         "category": "Other",
@@ -133,7 +137,7 @@ def build_chatgpt_codex(root: Path, out: Path, values: dict) -> Path:
         "developerName": values["_developer_name"],
         "displayName": title,
         "longDescription": description,
-        "shortDescription": f'Continuity tools for the story "{title}".',
+        "shortDescription": f'Continuity tools for the story "{title}".' if values["REPO"] else 'Manage your private stories.',
     }
     if values["_website_url"]:
         interface["websiteURL"] = values["_website_url"]
@@ -162,19 +166,23 @@ def build_worker(root: Path, out: Path, values: dict) -> Path:
         repo_line = json.dumps(values["REPO_OR_TODO"])
     toml = (
         f'name = {json.dumps(values["_worker_name"])}\n'
-        'main = "src/http.mjs"\n'
+        'main = "worker.mjs"\n'
         f'compatibility_date = {json.dumps(values["_compat_date"])}\n\n'
         '# Secrets (never put these here): wrangler secret put GITHUB_TOKEN\n'
         '# (optionally also GITHUB_WRITE_TOKEN, and STORYWEAVE_PLAN_SECRET to sign checkpoint plans)\n'
+        '[[kv_namespaces]]\nbinding = "OAUTH_KV"\n\n'
         '[vars]\n'
         f'STORYWEAVE_REPO = {repo_line}\n'
         f'STORYWEAVE_BRANCH = {json.dumps(values["_branch"])}\n'
-        '# Writes are off. Set to "enabled" only to allow capture_visible_tail.\n'
+        '# Writes are off. Set to "enabled" only after reviewing all write tools.\n'
         'STORYWEAVE_CHECKPOINT_WRITES = "disabled"\n'
     )
+    for file in ("worker.mjs", "smoke.mjs", "package.json", "package-lock.json"):
+        shutil.copyfile(root / "hosts/cloudflare-worker" / file, dest / file)
+    if not values["REPO"]:
+        toml += "STORYWEAVE_STORIES = '{}'\n"
     (dest / "wrangler.toml").write_text(toml, encoding="utf-8")
     shutil.copytree(root / "server/src", dest / "src", ignore=shutil.ignore_patterns("stdio.mjs"))
-    shutil.copyfile(root / "server/package.json", dest / "package.json")
     (dest / "README.md").write_text(render((root / "hosts/cloudflare-worker/README.md").read_text(encoding="utf-8"), values), encoding="utf-8")
     check_no_placeholders(dest)
     return dest

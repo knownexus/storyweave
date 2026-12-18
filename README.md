@@ -17,7 +17,7 @@ its installed framework version in `storyweave.lock.json`.
 
 Host-neutral, dependency-free ESM (Node 22+). Tools: `get_scene_context` and `continuity_lookup` (read-only), and `capture_visible_tail` (write: dry run by default, and refused unless the server sets `STORYWEAVE_CHECKPOINT_WRITES=enabled`; uses `GITHUB_WRITE_TOKEN` if set).
 Run over stdio: `STORYWEAVE_REPO=owner/name GITHUB_TOKEN=... node server/src/stdio.mjs`.
-As a Cloudflare Worker: `server/src/http.mjs` default export (`/mcp`, `/status`). Test with `cd server && npm test`.
+For a personal multi-story server, follow the [OAuth Worker setup](hosts/cloudflare-worker/README.md). Test with `cd server && npm test`.
 
 ## Claude Code plugin
 

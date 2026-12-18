@@ -140,7 +140,7 @@ class BuildHostsTests(unittest.TestCase):
         d = self.out / 'worker'
         cfg = tomllib.loads((d / 'wrangler.toml').read_text())
         self.assertEqual(cfg['name'], 'lighthouse-mcp')
-        self.assertEqual(cfg['main'], 'src/http.mjs')
+        self.assertEqual(cfg['main'], 'worker.mjs')
         self.assertEqual(cfg['vars'], {'STORYWEAVE_REPO': 'acme/lighthouse-canon', 'STORYWEAVE_BRANCH': 'main', 'STORYWEAVE_CHECKPOINT_WRITES': 'disabled'})
         self.assertTrue((d / 'src/http.mjs').is_file())
         self.assertFalse((d / 'src/stdio.mjs').exists())
@@ -163,18 +163,14 @@ class BuildHostsTests(unittest.TestCase):
             self.assertNotEqual(self.build('--host', 'all').returncode, 0, new)
 
     @unittest.skipUnless(HAVE_NODE, 'node not installed')
-    def test_worker_entry_runs_without_node_apis(self):
+    def test_worker_oauth_bundle(self):
         self.build('--host', 'cloudflare-worker')
-        script = (
-            "import(process.argv[1]).then(async ({default: w}) => {"
-            "const call = (path, init) => w.fetch(new Request('https://w.example' + path, init), {});"
-            "const list = await (await call('/mcp', {method: 'POST', body: JSON.stringify({jsonrpc: '2.0', id: 1, method: 'tools/list'})})).json();"
-            "const status = await (await call('/status')).json();"
-            "console.log(JSON.stringify({tools: list.result.tools.length, status: status.github, nf: (await call('/nope')).status}));})"
-        )
-        r = subprocess.run([shutil.which('node'), '-e', script, str(self.out / 'worker/src/http.mjs')], capture_output=True, text=True, timeout=30)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(r.stdout), {'tools': 11, 'status': 'unavailable', 'nf': 404})
+        worker = self.out / 'worker'
+        config = tomllib.loads((worker / 'wrangler.toml').read_text())
+        self.assertEqual(config['kv_namespaces'], [{'binding': 'OAUTH_KV'}])
+        self.assertIn('@cloudflare/workers-oauth-provider', json.loads((worker / 'package.json').read_text())['dependencies'])
+        self.assertIn('OAuthProvider', (worker / config['main']).read_text())
+        self.assertTrue((worker / 'package-lock.json').is_file())
 
     def test_unfilled_story_warns_but_builds(self):
         shutil.copy(ROOT / 'story.yaml', self.tmp / 'story.yaml')

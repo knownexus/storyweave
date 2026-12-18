@@ -8,7 +8,7 @@ import { getKnowledgeContext } from './knowledge.mjs';
 import { listPlotPoints, updatePlotPoints, PP_TYPES, PP_STATUSES } from './plotpoints.mjs';
 import { saveChapter } from './chapters.mjs';
 
-const canon = { type: 'string', maxLength: 32, pattern: '^[A-Za-z0-9_-]+$', description: 'Registered canon ID, or omit to use the live registry primary.' };
+export const canon = { type: 'string', maxLength: 32, pattern: '^[A-Za-z0-9_-]+$', description: 'Registered canon ID, or omit to use the live registry primary.' };
 const pinned_sha = { type: 'string', pattern: '^[a-f0-9]{40}$', description: 'Optional commit from a previous get_scene_context; omit to ground at the latest head.' };
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
 
@@ -220,6 +220,3 @@ export const tools = [
     run: saveChapter,
   },
 ];
-
-/** Tool definitions as sent to clients (handlers stripped). */
-export const publicTools = () => tools.map(({ run, ...definition }) => definition);

@@ -1,8 +1,7 @@
 import { handleRpc } from './rpc.mjs';
 import { Snapshot } from './snapshot.mjs';
-import { loadConfig } from './config.mjs';
+import { availableTools, storyConfig } from './stories.mjs';
 import { parseRegistry } from './registry.mjs';
-import { tools } from './tools.mjs';
 
 const HEADERS = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 const MAX_BODY = 1_000_000;
@@ -44,11 +43,12 @@ export async function handleMcp(request, env, fetcher = fetch) {
   return response ? json(response) : new Response(null, { status: 202, headers: HEADERS });
 }
 
-/** GET /status: verifies GitHub access and the registry without returning canon text. */
+/** GET /mcp/status: verifies GitHub access and the registry without returning canon text. */
 export async function handleStatus(request, env, fetcher = fetch) {
   if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+  const tools = availableTools(env);
   try {
-    const config = loadConfig(env);
+    const config = storyConfig(env, new URL(request.url).searchParams.get('story_id') ?? '');
     const s = await Snapshot.open(config, fetcher);
     const registry = parseRegistry((await s.read('control/branch_registry.yaml')).text);
     return json({ github: 'connected', repo: config.repo, pinned_sha: s.sha, primary: registry.primary, canons: Object.keys(registry.branches), mcp: 'healthy', tool_count: tools.length });
@@ -56,13 +56,3 @@ export async function handleStatus(request, env, fetcher = fetch) {
     return json({ github: e.code === 'GITHUB_NOT_CONFIGURED' ? 'not configured' : 'unavailable', code: e.code ?? 'INTERNAL', mcp: 'healthy', tool_count: tools.length });
   }
 }
-
-/** Cloudflare Worker entry: export default { fetch }. */
-export default {
-  async fetch(request, env) {
-    const { pathname } = new URL(request.url);
-    if (pathname === '/mcp') return handleMcp(request, env);
-    if (pathname === '/status') return handleStatus(request, env);
-    return json({ error: 'Not found' }, 404);
-  },
-};

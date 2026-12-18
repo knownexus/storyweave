@@ -10,10 +10,10 @@ The plugin is only the instructions and the app association. The tools come from
 
 ## Steps
 
-1. Build and deploy the Worker; check its `/status`.
+1. Follow the [OAuth Worker setup](../cloudflare-worker/README.md) and verify that unauthenticated requests to `/mcp` return 401.
 2. Connect that server as an app in your ChatGPT/Codex environment (Sites or the developer portal, as your account offers) and note the app ID it gives you (`asdk_app_...`).
 3. Put the ID in `story.yaml` under `hosts.chatgpt_codex.app_id`, rebuild, and upload `dist/chatgpt-codex/` with Plugin Creator.
-4. Test in a fresh chat: grounding should call `get_scene_context`.
+4. Test in a fresh chat with `list_stories`. Use `open_story` once you have added a private repository.
 
 The app ID and publishing flow belong to your account; this repository cannot create them, and I have not tested the upload step.
 
