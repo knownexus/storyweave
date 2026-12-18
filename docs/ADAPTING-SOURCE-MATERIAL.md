@@ -259,3 +259,13 @@ Divergence entry (`08`):
 - **The source changes.** A new episode, a revised edition or an errata sheet is a new ledger row (or a new edition of an existing one). Re-run the checker, search the canon for lines citing the old edition, and decide for each: update, or log it as a divergence. Never edit silently.
 - **Re-audit periodically.** Run the independent audit after any large batch of edits and before sharing the canon.
 - **Keep the contract current.** If you change edition, entry point or fidelity mode, that is a new canon or a logged retcon, not an edit in place.
+
+## 8. Which assistant to use
+
+| Host | Start it with | What works |
+|---|---|---|
+| Claude Code (plugin loaded) | `/storyweave:adapt <source> [--sources <dir>]` | Everything: file edits, the scripts, web fetching with the verified fetch log. |
+| Codex CLI or another agent in your checkout | "Follow `skills/storyweave/source-adaptation.md` to adapt <source>" | File edits and scripts. No fetch log: run the checker with `--no-fetch-log` and rely on the independent audit for web sources. |
+| ChatGPT app with only the Storyweave tools | Ask it to adapt the source; it reads the skill | Drafting only. It cannot read your files, write canon files or run scripts, so it gives you complete file contents to commit and commands to run. Prefer one of the two rows above for the extraction itself. |
+
+Only the first row has been designed around the fetch log; the other two are untested.

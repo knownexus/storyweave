@@ -2,6 +2,14 @@
 
 Use this when the owner wants a canon populated from existing source material (a franchise, book series, game). Full human guide: `docs/ADAPTING-SOURCE-MATERIAL.md`.
 
+## What your host can do
+
+Check which applies before promising anything.
+
+- **Claude Code** (plugin loaded in the owner's repo checkout): `/storyweave:adapt <source> [--sources <dir>]` starts this workflow; you can read and edit files and run the scripts; a hook logs WebFetch URLs to `reference/FETCH_LOG.jsonl`.
+- **An agent working in a checkout without that hook** (for example Codex CLI): there is no slash command, so the owner starts it with "Follow `skills/storyweave/source-adaptation.md` to adapt <source>". You can read and edit files and run the scripts. Nothing logs your fetches, so a "fetched" status is only your own word: run the checker with `--no-fetch-log`, say so to the owner, and rely on the independent audit.
+- **Only the Storyweave MCP tools** (the hosted ChatGPT/Codex app): you cannot read the owner's files, write canon files or run scripts. The tools only read the canon repo and commit checkpoints to `00_CURRENT_STATE.md` and the ledger. Do not claim anything was saved. Draft each file's complete contents in the chat for the owner to commit, tell them which commands to run (`validate_storyweave.py`, `check_source_tags.py`, `audit_sample.py`) and ask them to paste the output, and keep the progress tracker as text they paste into `reference/ADAPTATION_PROGRESS.md`. For source text, ask them to paste passages or upload files; do not extract from memory.
+
 ## Before writing anything
 
 1. Settle the **adaptation contract** with the owner, in this order: the era, characters and tone they want; the continuity edition that era requires (check each source's continuity label, such as Legends or Canon, instead of assuming); the ranked source tiers; one dated entry point just before the first scene; and the fidelity mode (Strict, Backwater or Divergent). Eras thousands of years apart, or incompatible continuities, are separate canons. For a series of works, ask whether the earlier ones are history (start after them) or run as written. Do not proceed on a guess, and do not state dates or labels as fact unless you fetched them.
