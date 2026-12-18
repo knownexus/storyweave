@@ -1,4 +1,6 @@
 import { fail } from './errors.mjs';
+import { request } from './github.mjs';
+import { toBase64 } from './write.mjs';
 import { openCanon } from './scene.mjs';
 import { Snapshot, sha256 } from './snapshot.mjs';
 
@@ -9,11 +11,6 @@ const RECENT_WINDOW = 64;
 const FILES_BACK = 4; // newest captures read to find proven overlap (bounds GitHub reads)
 const MAX_MESSAGES = 200;
 const encode = (s) => new TextEncoder().encode(s);
-function toBase64(bytes) {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
-}
 
 /** Split `### USER` / `### ASSISTANT` blocks exactly as control/tools/live_transcript_capture.py does. */
 export function splitMessages(data) {
@@ -81,26 +78,47 @@ export function renderCapture({ canon, id, capturedAt, messages }) {
   );
 }
 
-/** PUT contents: creates a new file on the canonical branch (fails with 422 if the path exists). */
+/**
+ * PUT contents: creates a new file on the canonical branch (GitHub answers 422 if the path exists).
+ * Sent once. If the answer is lost, the branch is re-read: the file there with exactly these bytes
+ * means it landed; absent means it did not (sent once more); other bytes mean another writer took it.
+ */
 export async function createFile(config, fetcher, path, text, message) {
-  const r = await fetcher(`https://api.github.com/repos/${config.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`, {
-    method: 'PUT',
-    redirect: 'manual',
-    headers: {
-      Authorization: `Bearer ${config.writeToken}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'Storyweave-MCP',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ message, content: toBase64(encode(text)), branch: config.branch }),
-  });
-  if (r.status === 422 || r.status === 409) return { exists: true };
-  if (r.status === 401) fail('GITHUB_AUTH_FAILED', 'GitHub rejected the write token.');
-  if (r.status === 403 || r.status === 404) fail('GITHUB_WRITE_DENIED', 'The token cannot write to the canon repository (needs Contents read/write).');
-  if (!r.ok) fail('GITHUB_UNAVAILABLE', `GitHub write failed (${r.status}).`);
-  const body = await r.json();
-  return { exists: false, commit_sha: body.commit?.sha, blob_sha: body.content?.sha };
+  const encoded = path.split('/').map(encodeURIComponent).join('/');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let r;
+    try {
+      r = await request(config, fetcher, `contents/${encoded}`, {
+        method: 'PUT', token: config.writeToken, retry: false,
+        body: { message, content: toBase64(encode(text)), branch: config.branch },
+      });
+    } catch {
+      const landed = await findLanded(config, fetcher, encoded, path, text);
+      if (landed) return landed;
+      continue;
+    }
+    if (r.status === 422 || r.status === 409) return { exists: true };
+    if (r.status === 401) fail('GITHUB_AUTH_FAILED', 'GitHub rejected the write token.');
+    if (r.status === 403 || r.status === 404) fail('GITHUB_WRITE_DENIED', 'The token cannot write to the canon repository (needs Contents read/write).');
+    if (!r.ok) fail('GITHUB_UNAVAILABLE', `GitHub write failed (${r.status}).`, undefined, { retryable: r.status >= 500 });
+    const body = await r.json();
+    return { exists: false, commit_sha: body.commit?.sha, blob_sha: body.content?.sha };
+  }
+  fail('GITHUB_UNAVAILABLE', 'GitHub did not answer the capture write twice; the capture is not on the branch. Try again shortly.', undefined, { retryable: true });
+}
+
+/** After a lost answer: null if the file is absent, {exists:true} if other bytes are there, else the landed commit. */
+async function findLanded(config, fetcher, encoded, path, text) {
+  const r = await request(config, fetcher, `contents/${encoded}?ref=${encodeURIComponent(config.branch)}`, { token: config.writeToken });
+  if (r.status === 404) return null;
+  if (!r.ok) fail('WRITE_OUTCOME_UNKNOWN', `The capture write's outcome is unknown and ${path} could not be re-read; check the branch before capturing again.`, { capture_path: path });
+  const file = await r.json();
+  const same = typeof file.content === 'string' && file.content.replace(/\s/g, '') === toBase64(encode(text));
+  if (!same) return { exists: true };
+  const log = await request(config, fetcher, `commits?path=${encoded}&sha=${encodeURIComponent(config.branch)}&per_page=1`, { token: config.writeToken });
+  const commit = log.ok ? (await log.json())[0]?.sha : null;
+  if (!commit) fail('WRITE_OUTCOME_UNKNOWN', `${path} is on the branch but its commit could not be found; check the branch before capturing again.`, { capture_path: path });
+  return { exists: false, commit_sha: commit, blob_sha: file.sha };
 }
 
 function sceneWords(scene) {
