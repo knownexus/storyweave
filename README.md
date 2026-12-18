@@ -6,6 +6,13 @@ Story-specific logic lives in `config/`, not in code. See `docs/PLAN.md`.
 
 Status: framework tooling ported (transcripts, scene registry, startup check, calendar, voice lint, validator, CI), plus the MCP server and Claude Code, ChatGPT/Codex and Worker hosts. Stories run as roleplay or in guided story mode (prose chapters with plot points). Check everything with `python3 scripts/validate_storyweave.py` and `python3 -m unittest discover -s control/tools -p "test_*.py"`.
 
+## Start a story and keep it updated
+
+Choose **Use this template → Create a new repository** on GitHub. Choose **Private**
+for personal stories. Follow the [story setup guide](docs/POPULATING.md), then
+[enable framework update pull requests](docs/UPDATES.md). Each story tracks
+its installed framework version in `storyweave.lock.json`.
+
 ## MCP server (`server/`)
 
 Host-neutral, dependency-free ESM (Node 22+). Tools: `get_scene_context` and `continuity_lookup` (read-only), and `capture_visible_tail` (write: dry run by default, and refused unless the server sets `STORYWEAVE_CHECKPOINT_WRITES=enabled`; uses `GITHUB_WRITE_TOKEN` if set).
