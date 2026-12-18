@@ -7,7 +7,7 @@ const HEADERS = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options'
 const MAX_BODY = 1_000_000;
 const json = (data, status = 200) => Response.json(data, { status, headers: HEADERS });
 
-async function readBody(request) {
+export async function readBody(request) {
   const reader = request.body?.getReader();
   if (!reader) throw new Error('empty');
   const parts = [];

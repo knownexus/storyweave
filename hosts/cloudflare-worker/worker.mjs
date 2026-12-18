@@ -1,3 +1,4 @@
+import { handleActions } from './src/actions.mjs';
 import OAuthProvider from '@cloudflare/workers-oauth-provider';
 import { handleMcp, handleStatus } from './src/http.mjs';
 
@@ -53,7 +54,8 @@ const api = {
 
 export default {
   fetch(request, env, ctx) {
-    const origin = new URL(request.url).origin;
+    const { origin, pathname } = new URL(request.url);
+    if (pathname === '/openapi.json' || pathname.startsWith('/actions/')) return handleActions(request, env);
     if (origin !== env.STORYWEAVE_ORIGIN || !/^[a-f0-9]{64}$/.test(env.STORYWEAVE_OWNER_KEY ?? '') ||
         !env.STORYWEAVE_CALLBACK?.startsWith('https://chatgpt.com/')) return deny();
     const provider = new OAuthProvider({

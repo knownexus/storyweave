@@ -177,7 +177,7 @@ def build_worker(root: Path, out: Path, values: dict) -> Path:
         '# Writes are off. Set to "enabled" only after reviewing all write tools.\n'
         'STORYWEAVE_CHECKPOINT_WRITES = "disabled"\n'
     )
-    for file in ("worker.mjs", "smoke.mjs", "package.json", "package-lock.json"):
+    for file in ("worker.mjs", "smoke.mjs", "actions-smoke.mjs", "package.json", "package-lock.json"):
         shutil.copyfile(root / "hosts/cloudflare-worker" / file, dest / file)
     if not values["REPO"]:
         toml += "STORYWEAVE_STORIES = '{}'\n"
