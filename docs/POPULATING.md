@@ -6,6 +6,7 @@ Storyweave starts empty on purpose. `canons/EXAMPLE/` is a small fictional canon
 
 1. Use this repository as a template (or clone it) and make it **private** if the story is.
 2. Edit `story.yaml`: `story.title`, `story.slug` (lower-case, hyphens), `repo.owner`, `repo.name`, `repo.branch`.
+   Choose the story's `mode:` (`roleplay`, the default, or `guided`, where the owner directs and the assistant writes prose chapters). For guided, uncomment the `guided:` block and set `pov` (POV character names), `tense`, `person`, `passage_words` and `chapter_dir` (where saved chapters go inside each canon, default `chapters`).
 3. Pick the canon IDs. `MAIN` is registered already; add more with `python3 scripts/init_canon.py <ID> --prefix <XX>` (each canon gets its own prefix for `TX-<XX>-…` and `CAP-<XX>-…` IDs). Delete `canons/EXAMPLE` and its `control/branch_registry.yaml` entry when you no longer need it.
 4. Run `python3 scripts/validate_storyweave.py`. It should pass on the empty scaffold, and you will re-run it after every step.
 
@@ -24,6 +25,8 @@ Everything lives under `canons/<ID>/`. Write **only what the source material or 
 | 5 | `07a_Communication_and_Knowledge_Invariants.md` | Special channels (letters, telepathy, system messages) and the **knowledge records** below. |
 | 6 | `10_World_Glossary.md`, `05`/`06` threads, `09_Open_Questions.md` | Terms, open plot threads, and the questions canon deliberately leaves open. |
 | 7 | `00_CURRENT_STATE.md`, `11_LIVE_SESSION_LEDGER.md` | The scene you start from: location, time, who is present, one checkpoint entry. |
+
+For a guided story, also seed `13_PLOT_POINTS.md` with any beats the owner already wants: one `## PP-NNN — Title` section each, as in `canons/EXAMPLE/13_PLOT_POINTS.md`. Canons made by `init_canon.py` already have the file; for `MAIN`, copy `templates/canon/13_PLOT_POINTS.md` with your canon ID in the branch guard, or let the first `update_plot_points` create it. Leave the chapter directory alone; `save_chapter` writes it. The validator checks both.
 
 After step 7 run `python3 control/tools/scene_registry.py --write --canon <ID>` (it regenerates the Scene IDs block and `registry/registry.json`), then `--check`.
 

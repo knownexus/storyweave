@@ -24,6 +24,129 @@ HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent / "control/tools"
 CORE_FILES = ("00_CURRENT_STATE.md", "11_LIVE_SESSION_LEDGER.md", "07_Rules_and_System_Mechanics.md")
 STARTUP_BUDGET = 150 * 1024
+MODES = ("roleplay", "guided")
+GUIDED_FIELDS = ("pov", "tense", "person", "passage_words", "chapter_dir")
+PP_TYPES = ("immediate", "upcoming", "long-term")
+PP_STATUSES = ("OPEN", "DUE", "RESOLVED", "DROPPED")
+PP_HEADING = re.compile(r"^## (PP-\d{3,}) — (.+?)\s*$")
+PP_FIELD = re.compile(r"^- \*\*([A-Za-z]+):\*\*[ \t]*(.*?)\s*$")
+CHAPTER_FILE = re.compile(r"^(\d+)_.+\.md$")
+DEFAULT_CHAPTER_DIR = "chapters"
+
+
+def check_guided(story: dict) -> tuple[list[str], str]:
+    """Mirror server/src/mode.mjs: returns (errors, chapter_dir)."""
+    errs: list[str] = []
+    mode = story.get("mode")
+    if mode is None:
+        mode = "roleplay"
+    if mode not in MODES:
+        errs.append(f"story.yaml: mode must be one of {', '.join(MODES)}")
+    if mode != "guided":
+        return errs, DEFAULT_CHAPTER_DIR  # guided: is ignored unless mode is guided (as in mode.mjs)
+    raw = story.get("guided")
+    if raw is None:
+        return errs, DEFAULT_CHAPTER_DIR
+    if not isinstance(raw, dict):
+        return errs + ["story.yaml: guided must be a mapping"], DEFAULT_CHAPTER_DIR
+    for k in raw:
+        if k not in GUIDED_FIELDS:
+            errs.append(f"story.yaml: unknown guided field {k}")
+    pov = raw.get("pov")
+    if pov is None:
+        pov = []
+    if not isinstance(pov, list) or not all(isinstance(p, str) and p for p in pov):
+        errs.append("story.yaml: guided.pov must be a list of names")
+    if raw.get("tense", "past") not in ("past", "present"):
+        errs.append("story.yaml: guided.tense must be past or present")
+    if raw.get("person", "third") not in ("first", "third"):
+        errs.append("story.yaml: guided.person must be first or third")
+    w = raw.get("passage_words", [150, 400])
+    if (not isinstance(w, list) or len(w) != 2
+            or not all(isinstance(n, int) and not isinstance(n, bool) and n > 0 for n in w) or w[0] > w[1]):
+        errs.append("story.yaml: guided.passage_words must be [min, max] positive integers with min <= max")
+    d = raw.get("chapter_dir", DEFAULT_CHAPTER_DIR)
+    if (not isinstance(d, str) or not d or d.startswith("/") or "\\" in d
+            or any(seg in ("..", "", ".") for seg in d.split("/"))):
+        errs.append("story.yaml: guided.chapter_dir must be a relative path inside the repo")
+        d = DEFAULT_CHAPTER_DIR
+    return errs, d
+
+
+def check_plot_points(rel: str, text: str) -> list[str]:
+    errs: list[str] = []
+    seen: set[str] = set()
+    cur = None  # [id, has_type, has_status]
+    lines = text.replace("\r\n", "\n").split("\n")
+    first = next((i for i, l in enumerate(lines) if l.startswith("## PP-")), None)
+    if first is None:
+        if any(l.startswith("## ") for l in lines):
+            errs.append(f"{rel}: unrecognised '## ' heading")
+        return errs
+    # everything before the first '## PP-' is an opaque header (as in plotpoints.mjs)
+
+    def finish():
+        if cur:
+            if not cur[1]:
+                errs.append(f"{rel}: {cur[0]} is missing Type")
+            if not cur[2]:
+                errs.append(f"{rel}: {cur[0]} is missing Status")
+    for line in lines[first:]:
+        if line.startswith("## "):
+            finish()
+            m = PP_HEADING.match(line)
+            if not m:
+                errs.append(f"{rel}: malformed plot point heading {line!r}")
+                cur = None
+                continue
+            if m.group(1) in seen:
+                errs.append(f"{rel}: duplicate plot point {m.group(1)}")
+            seen.add(m.group(1))
+            cur = [m.group(1), False, False]
+            continue
+        f = PP_FIELD.match(line)
+        if not f or cur is None:
+            continue
+        key, value = f.group(1).lower(), f.group(2)
+        if key == "type":
+            cur[1] = True
+            if value not in PP_TYPES:
+                errs.append(f"{rel}: {cur[0]} has unknown type {value!r}")
+        elif key == "status":
+            cur[2] = True
+            if value not in PP_STATUSES:
+                errs.append(f"{rel}: {cur[0]} has unknown status {value!r}")
+        elif key == "target":
+            if value not in ("", "unscheduled") and not re.fullmatch(r"\d+", value):
+                errs.append(f"{rel}: {cur[0]} has invalid target {value!r}")
+    finish()
+    return errs
+
+
+def check_chapter(rel: str, name: str, text: str) -> list[str]:
+    number = int(CHAPTER_FILE.match(name).group(1))
+    m = re.match(r"---\n(.*?)\n---[ \t]*(?:\n|\Z)", text.replace("\r\n", "\n"), re.S)
+    if not m:
+        return [f"{rel}: missing front matter"]
+    try:
+        fm = yaml.safe_load(m.group(1))
+    except yaml.YAMLError as exc:
+        return [f"{rel}: front matter is not valid YAML: {exc}"]
+    if not isinstance(fm, dict):
+        return [f"{rel}: front matter must be a mapping"]
+    errs: list[str] = []
+
+    def is_int(v):
+        return isinstance(v, int) and not isinstance(v, bool)
+    if not is_int(fm.get("chapter")):
+        errs.append(f"{rel}: front matter chapter must be an integer")
+    elif fm["chapter"] != number:
+        errs.append(f"{rel}: front matter chapter {fm['chapter']} does not match its filename number {number}")
+    if not isinstance(fm.get("title"), str) or not fm["title"].strip():
+        errs.append(f"{rel}: front matter needs a title")
+    if not is_int(fm.get("revision")):
+        errs.append(f"{rel}: front matter revision must be an integer")
+    return errs
 
 
 def _load(name: str):
@@ -88,6 +211,10 @@ def validate(root: Path) -> list[str]:
         _load("calendar_tool").Calendar.load(root)
     except Exception as exc:
         err(f"config/calendar.yaml: {exc}")
+    chapter_dir = DEFAULT_CHAPTER_DIR
+    if isinstance(story, dict):
+        g_errs, chapter_dir = check_guided(story)
+        errors.extend(g_errs)
     voice = read_yaml("config/voice.yaml")
     try:
         _load("transcript_voice_lint").parse_config(voice)
@@ -160,6 +287,14 @@ def validate(root: Path) -> list[str]:
             sync = re.search(r"^\*\*Last complete safe-canon sync:\*\*\s*`([^`]+)`", s, re.M)
             if sync and sync.group(1) not in l:
                 err(f"{canon} last sync {sync.group(1)} is not represented in its live ledger")
+        plot = cdir / "13_PLOT_POINTS.md"
+        if plot.is_file():
+            errors.extend(check_plot_points(f"{path}/13_PLOT_POINTS.md", plot.read_text(encoding="utf-8")))
+        chdir = cdir / chapter_dir
+        if chdir.is_dir():
+            for f in sorted(chdir.iterdir()):
+                if f.is_file() and CHAPTER_FILE.match(f.name):
+                    errors.extend(check_chapter(f"{path}/{chapter_dir}/{f.name}", f.name, f.read_text(encoding="utf-8")))
         if not (cdir / "transcripts/packages.yaml").is_file():
             err(f"{path}/transcripts/packages.yaml is missing")
 

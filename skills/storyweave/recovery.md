@@ -18,6 +18,9 @@ Read this when `get_scene_context` or another call did not complete, when the ow
 | `SHA_NOT_ON_BRANCH` | Pin is not on the branch | Drop `pinned_sha` and re-ground. |
 | `WRITES_DISABLED` | The server has writes off | Say so; the owner enables `STORYWEAVE_CHECKPOINT_WRITES`. |
 | `CHECKPOINT_CONFLICT` | State, ledger or branch changed after prepare | Nothing was written. Re-read, then prepare again. |
+| `COMMIT_CONFLICT` | The branch moved before a guided-mode save (`save_chapter`, `update_plot_points`) could land | Nothing was written. Re-ground, then dry-run again. |
+| `COMMIT_UNVERIFIED` | A commit landed (`details.commit_sha`) but did not re-read as sent | Do not report success. Re-ground, check the files and tell the owner. |
+| `CONFIG_INVALID` | `story.yaml` is invalid (bad `mode` or `guided` field) | Nothing was written. Report the message; the owner fixes `story.yaml`, then re-ground and dry-run again. |
 | `SCENE_UNRESOLVED` | A Location or Present name is not in the registry (or is ambiguous) | Use a registry name/alias; otherwise ask the owner to add it. |
 | `REGISTRY_UNSUPPORTED` | A registry YAML file uses syntax the server will not guess at | Report the file and line; the owner fixes it or runs `scene_registry.py --write`. |
 | `PLAN_INVALID`, `PLAN_EXPIRED` | Plan token rejected or older than an hour | Prepare again. |

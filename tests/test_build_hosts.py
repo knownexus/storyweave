@@ -54,7 +54,7 @@ class BuildHostsTests(unittest.TestCase):
         for guide in ('bounded-turn', 'recovery', 'capture', 'auto-transcript', 'checkpoint-save', 'knowledge-boundaries', 'lore-authoring', 'source-adaptation'):
             self.assertTrue((plugin / f'skills/storyweave/{guide}.md').is_file(), guide)
             self.assertIn(f'({guide}.md)', skill)  # every guide is linked from the entry point
-        for cmd in ('start', 'lookup', 'transcript', 'checkpoint', 'adapt'):
+        for cmd in ('start', 'lookup', 'transcript', 'checkpoint', 'adapt', 'plot', 'chapter'):
             text = (plugin / f'commands/{cmd}.md').read_text()
             self.assertTrue(text.startswith('---\ndescription: '), cmd)
         self.assertTrue((plugin / 'server/src/stdio.mjs').is_file())
@@ -79,8 +79,29 @@ class BuildHostsTests(unittest.TestCase):
         text = ''.join(p.read_text() for p in (self.out / 'claude-code').rglob('*.md'))
         mentioned = set(re.findall(r'`([a-z]+_[a-z_]+)`', text)) & {
             'get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'validate_draft', 'get_knowledge_context',
-            'advance_transcript', 'prepare_checkpoint', 'save_checkpoint', 'prepare_handoff', 'render_character'}
+            'advance_transcript', 'prepare_checkpoint', 'save_checkpoint', 'prepare_handoff', 'render_character',
+            'list_plot_points', 'update_plot_points', 'save_chapter'}
         self.assertEqual(mentioned - server_tools, set(), 'the skill names a tool the server does not provide')
+
+    def test_guided_guides_ship_and_links_resolve(self):
+        self.set_hosts()
+        for host, sub in (('claude-code', 'claude-code'), ('chatgpt-codex', 'chatgpt-codex')):
+            r = self.build('--host', host)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            skill_dir = self.out / sub / 'skills/storyweave'
+            for guide in ('guided-turn', 'plot-points', 'chapters'):
+                self.assertTrue((skill_dir / f'guided/{guide}.md').is_file(), f'{host}: guided/{guide}.md')
+            skill = (skill_dir / 'SKILL.md').read_text()
+            self.assertIn('(guided/guided-turn.md)', skill, f'{host}: SKILL.md routes guided mode')
+            self.assertIn('guided', skill.split('\n---\n', 1)[0], f'{host}: description mentions guided writing')
+            for doc in [skill_dir / 'SKILL.md', *sorted((skill_dir / 'guided').glob('*.md'))]:
+                for link in re.findall(r'\]\(([^)#\s]+\.md)(?:#[^)]*)?\)', doc.read_text()):
+                    if '://' in link:
+                        continue
+                    self.assertTrue((doc.parent / link).resolve().is_file(), f'{host}: {doc.name} links to missing {link}')
+            guided_text = ''.join(p.read_text() for p in (skill_dir / 'guided').glob('*.md'))
+            for tool in ('get_scene_context', 'validate_draft', 'update_plot_points', 'list_plot_points', 'save_chapter'):
+                self.assertIn(f'`{tool}`', guided_text, f'{host}: guided guides name {tool}')
 
     def set_hosts(self, app_id='asdk_app_abc123', website='https://lighthouse.example/'):
         story = (self.tmp / 'story.yaml').read_text()
@@ -153,7 +174,7 @@ class BuildHostsTests(unittest.TestCase):
         )
         r = subprocess.run([shutil.which('node'), '-e', script, str(self.out / 'worker/src/http.mjs')], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(r.stdout), {'tools': 8, 'status': 'unavailable', 'nf': 404})
+        self.assertEqual(json.loads(r.stdout), {'tools': 11, 'status': 'unavailable', 'nf': 404})
 
     def test_unfilled_story_warns_but_builds(self):
         shutil.copy(ROOT / 'story.yaml', self.tmp / 'story.yaml')
@@ -180,7 +201,7 @@ class BuildHostsTests(unittest.TestCase):
         ]
         r = subprocess.run([shutil.which('node'), str(server)], input='\n'.join(json.dumps(m) for m in msgs) + '\n', capture_output=True, text=True, env={'PATH': '/usr/bin:/bin:/usr/local/bin'}, timeout=30)
         replies = [json.loads(line) for line in r.stdout.splitlines()]
-        self.assertEqual([t['name'] for t in replies[0]['result']['tools']], ['get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'prepare_checkpoint', 'save_checkpoint', 'get_knowledge_context', 'validate_draft', 'advance_transcript'])
+        self.assertEqual([t['name'] for t in replies[0]['result']['tools']], ['get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'prepare_checkpoint', 'save_checkpoint', 'get_knowledge_context', 'validate_draft', 'advance_transcript', 'list_plot_points', 'update_plot_points', 'save_chapter'])
         self.assertEqual(replies[1]['result']['structuredContent']['code'], 'CONFIG_REPO')
 
 

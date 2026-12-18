@@ -5,6 +5,12 @@ export function validateArgs(schema, value, path = 'arguments') {
   const bad = (msg) => {
     throw new StoryError('ARGUMENT_INVALID', `${path}: ${msg}`);
   };
+  if (Array.isArray(schema.type)) {
+    if (value === null && schema.type.includes('null')) return;
+    const rest = schema.type.filter((t) => t !== 'null');
+    if (rest.length !== 1) bad('unsupported schema type list');
+    return validateArgs({ ...schema, type: rest[0] }, value, path);
+  }
   switch (schema.type) {
     case 'object': {
       if (!value || typeof value !== 'object' || Array.isArray(value)) bad('expected an object');

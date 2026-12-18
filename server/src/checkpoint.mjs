@@ -1,15 +1,15 @@
+import { commitFiles } from './commit.mjs';
 import { fail } from './errors.mjs';
 import { parseCapture } from './capture.mjs';
 import { nameTable, norm, parseRegistryList, presentNames, resolveLocation } from './registry-yaml.mjs';
 import { openCanon, parseState } from './scene.mjs';
-import { Snapshot, sha256 } from './snapshot.mjs';
-import { mutate, open, seal, toBase64 } from './write.mjs';
+import { sha256 } from './snapshot.mjs';
+import { open, seal } from './write.mjs';
 
 const PROTECTED = /^\*\*(?:BRANCH GUARD|Last complete safe-canon sync):/;
 const LABEL = '**Scene IDs**';
 const LABEL_LINE = `${LABEL} (generated from \`registry/\` by \`control/tools/scene_registry.py --write\`; edit the registry and the state lines, not this block):`;
 const BLOCK = /\*\*Scene IDs\*\*[^\n]*\n\n```yaml\n([\s\S]*?)```/;
-const encode = (s) => new TextEncoder().encode(s);
 
 const plainLine = (text, max, what) => {
   if (typeof text !== 'string' || !text.trim() || text.length > max || /[\r\n\0]/.test(text) || /^\s*(#|\*\*Status:)/.test(text)) {
@@ -215,32 +215,11 @@ export async function saveCheckpoint(config, fetcher, args) {
   }
   for (const f of files) if ((await sha256(f.text)) !== f.expect) fail('PLAN_INVALID', 'The plan no longer reproduces; prepare the checkpoint again.');
 
-  const head = snapshot.sha;
-  const headCommit = await snapshot.api(`git/commits/${head}`);
-  const blobs = [];
-  for (const f of files) blobs.push((await mutate(config, fetcher, 'git/blobs', 'POST', { content: toBase64(encode(f.text)), encoding: 'base64' })).sha);
-  const tree = await mutate(config, fetcher, 'git/trees', 'POST', {
-    base_tree: headCommit.tree.sha,
-    tree: files.map((f, i) => ({ path: f.path, mode: '100644', type: 'blob', sha: blobs[i] })),
-  });
   const title = `${canon.id} checkpoint CP${String(plan.number).padStart(3, '0')}: ${plan.scene}`.slice(0, 72);
   const message = `${title}\n\nIDs: ${plan.checkpoint_id}, ${plan.capture_id}\n\nChanges:\n${files.map((f) => `  M ${f.path}`).join('\n')}\n`;
-  const commit = await mutate(config, fetcher, 'git/commits', 'POST', { message, tree: tree.sha, parents: [head] });
-  try {
-    await mutate(config, fetcher, `git/refs/heads/${config.branch}`, 'PATCH', { sha: commit.sha, force: false });
-  } catch (e) {
-    if (e.code === 'WRITE_CONFLICT') fail('CHECKPOINT_CONFLICT', 'The branch advanced before the commit could land. Nothing changed; prepare again.');
-    throw e;
-  }
-
-  // Re-read everything at the new commit; success is only what was verified.
-  const landed = new Snapshot(config, fetcher, commit.sha);
-  for (const f of files) {
-    const got = await landed.read(f.path);
-    if (got.text !== f.text) fail('CHECKPOINT_UNVERIFIED', `${f.path} at ${commit.sha} does not match what was sent. Do not report success.`, { commit_sha: commit.sha });
-  }
+  const { commit_sha, parent_sha } = await commitFiles(config, fetcher, snapshot, files, message, { conflict: 'CHECKPOINT_CONFLICT', unverified: 'CHECKPOINT_UNVERIFIED' });
   return {
     status: 'SAVED', verified: true, canon: canon.id, checkpoint_id: plan.checkpoint_id, capture_id: plan.capture_id,
-    commit_sha: commit.sha, parent_sha: head, files: files.map((f) => f.path),
+    commit_sha, parent_sha, files: files.map((f) => f.path),
   };
 }

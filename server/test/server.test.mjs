@@ -129,9 +129,9 @@ test('protocol methods: initialize, ping, tools/list, notifications, unknown', a
   assert.equal((await rpc('initialize', { protocolVersion: '1999' })).result.protocolVersion, '2025-06-18');
   assert.deepEqual((await rpc('ping')).result, {});
   const list = (await rpc('tools/list')).result.tools;
-  assert.deepEqual(list.map((t) => t.name), ['get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'prepare_checkpoint', 'save_checkpoint', 'get_knowledge_context', 'validate_draft', 'advance_transcript']);
+  assert.deepEqual(list.map((t) => t.name), ['get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'prepare_checkpoint', 'save_checkpoint', 'get_knowledge_context', 'validate_draft', 'advance_transcript', 'list_plot_points', 'update_plot_points', 'save_chapter']);
   assert.ok(list.every((t) => !('run' in t)));
-  assert.deepEqual(list.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ['capture_visible_tail', 'save_checkpoint', 'advance_transcript']);
+  assert.deepEqual(list.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ['capture_visible_tail', 'save_checkpoint', 'advance_transcript', 'update_plot_points', 'save_chapter']);
   assert.equal(await handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, { env }), null);
   assert.equal((await rpc('nope')).error.code, -32601);
   assert.equal((await handleRpc({ method: 'x' }, { env })).error.code, -32600);
@@ -153,4 +153,55 @@ test('HTTP: POST /mcp, origin check, bad JSON, notifications, and /status', asyn
   assert.ok(!JSON.stringify(status).includes('Lighthouse'), 'status never returns canon text');
   const down = await (await handleStatus(new Request('https://s.example/status'), {}, fetcher)).json();
   assert.equal(down.github, 'unavailable');
+});
+
+const sortedFiles = (extra) => Object.fromEntries(Object.entries({ ...FILES, ...extra }).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+
+test('continuity_lookup: chapter prose and plot points are their own tiers, never canon authority', async () => {
+  assert.equal(authorityOf('canons/MAIN/chapters/01_arrival.md'), 'chapter');
+  assert.equal(authorityOf('canons/MAIN/chapters/11_the-end.r2.md'), 'chapter');
+  assert.equal(authorityOf('canons/MAIN/13_PLOT_POINTS.md'), 'plot_points');
+  assert.equal(authorityOf('canons/MAIN/story/ch/04_x.md', 'canons/MAIN/story/ch/'), 'chapter');
+  const files = sortedFiles({
+    'story.yaml': 'mode: guided\n',
+    'canons/MAIN/chapters/01_arrival.md': '---\nchapter: 1\ntitle: "A"\nrevision: 1\n---\n\nAda found the silver kettle in the attic.\n',
+    'canons/MAIN/chapters/04_four.md': '---\nchapter: 4\ntitle: "D"\nrevision: 1\n---\n\nThe silver kettle sang for Ada.\n',
+    'canons/MAIN/13_PLOT_POINTS.md': '# Plot Points\n\n## PP-001 — Silver kettle\n\n- **Type:** upcoming\n- **Status:** OPEN\n- **Note:** Ada will find the silver kettle in the attic.\n',
+  });
+  const v = (await call('continuity_lookup', { query: 'Ada silver kettle attic' }, {}, files)).r.result.structuredContent;
+  assert.equal(v.status, 'OK');
+  assert.ok(v.results.length >= 2);
+  assert.ok(v.results.every((x) => x.authority === 'chapter' && x.path.includes('/chapters/')), JSON.stringify(v.results.map((x) => [x.path, x.authority])));
+  assert.ok(!v.results.some((x) => x.path.endsWith('13_PLOT_POINTS.md')), 'plot points are not returned as evidence');
+  assert.deepEqual(v.excluded, [{ path: 'canons/MAIN/13_PLOT_POINTS.md', authority: 'plot_points', reason: v.excluded[0].reason }]);
+  assert.match(v.excluded[0].reason, /intentions/);
+});
+
+test('continuity_lookup: guided chapter_dir from story.yaml is the chapter tier', async () => {
+  const files = sortedFiles({
+    'story.yaml': 'mode: guided\nguided:\n  chapter_dir: prose\n',
+    'canons/MAIN/prose/02_two.md': '---\nchapter: 2\ntitle: "B"\nrevision: 1\n---\n\nBram polished the copper bell twice.\n',
+  });
+  const v = (await call('continuity_lookup', { query: 'Bram copper bell' }, {}, files)).r.result.structuredContent;
+  assert.equal(v.results[0].path, 'canons/MAIN/prose/02_two.md');
+  assert.equal(v.results[0].authority, 'chapter');
+});
+
+test('continuity_lookup: many chapter files never push character sheets out; only the newest chapters are searched', async () => {
+  const extra = { 'story.yaml': 'mode: guided\n', 'canons/MAIN/character_sheets/Zed.md': '# Zed\n\nZed carries an obsidian compass everywhere.\n' };
+  for (let n = 1; n <= 30; n++) {
+    const nn = String(n).padStart(2, '0');
+    extra[`canons/MAIN/chapters/${nn}_ch.md`] = `---\nchapter: ${n}\ntitle: "C${n}"\nrevision: 1\n---\n\nChapter ${n}: Zed lost the obsidian compass.\n`;
+    extra[`canons/MAIN/chapters/${nn}_ch.r2.md`] = `---\nchapter: ${n}\ntitle: "C${n}"\nrevision: 2\n---\n\nRevised chapter ${n}: Zed lost the obsidian compass.\n`;
+  }
+  const files = sortedFiles(extra);
+  const v = (await call('continuity_lookup', { query: 'Zed obsidian compass', limit: 8 }, {}, files)).r.result.structuredContent;
+  const sheet = v.results.find((x) => x.path === 'canons/MAIN/character_sheets/Zed.md');
+  assert.ok(sheet, `character sheet still searched: ${v.results.map((x) => x.path)}`);
+  assert.equal(sheet.authority, 'character_sheet');
+  const chapterHits = v.results.filter((x) => x.authority === 'chapter').map((x) => x.path);
+  assert.ok(chapterHits.length > 0);
+  assert.ok(chapterHits.every((p) => /\/(2[6-9]|30)_ch(\.r2)?\.md$/.test(p)), `only the newest chapters: ${chapterHits}`);
+  const all = (await call('continuity_lookup', { query: 'Zed lost obsidian compass', limit: 8 }, {}, files)).r.result.structuredContent;
+  assert.ok(all.searched_files <= 40 + 10);
 });
