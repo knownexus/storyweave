@@ -93,11 +93,15 @@ def build_claude_code(root: Path, out: Path, values: dict[str, str]) -> Path:
     shutil.copyfile(host / ".mcp.json", dest / ".mcp.json")
     (dest / ".mcp.json").write_text(render((host / ".mcp.json").read_text(encoding="utf-8"), values), encoding="utf-8")
     copy_tree(host / "commands", dest / "commands", values)
+    if (host / "hooks").is_dir():
+        copy_tree(host / "hooks", dest / "hooks", values)
     copy_tree(root / "skills/storyweave", dest / "skills/storyweave", values)
     shutil.copytree(root / "server/src", dest / "server/src")
     shutil.copyfile(root / "server/package.json", dest / "server/package.json")
     # Both JSON files must parse after substitution.
-    for rel in (".claude-plugin/plugin.json", ".mcp.json"):
+    for rel in (".claude-plugin/plugin.json", ".mcp.json", "hooks/hooks.json"):
+        if not (dest / rel).exists():
+            continue
         json.loads((dest / rel).read_text(encoding="utf-8"))
     leftover = [str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file() and "{{" in p.read_text(encoding="utf-8", errors="ignore")]
     if leftover:

@@ -1,0 +1,16 @@
+{
+  "description": "Record every page the assistant fetches into reference/FETCH_LOG.jsonl, so the source ledger's 'fetched' claims can be checked.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test -f \"${CLAUDE_PROJECT_DIR}/control/tools/log_fetch.py\" && python3 \"${CLAUDE_PROJECT_DIR}/control/tools/log_fetch.py\"; exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}

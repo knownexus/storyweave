@@ -5,7 +5,7 @@ description: Ground and review continuity for the persistent story "{{STORY_TITL
 
 This skill keeps a long-running collaborative story consistent with its canon repository. The canon lives in a GitHub repository; the Storyweave MCP tools read it at one pinned commit and can save exact transcript captures. The tools retrieve evidence and save authorized data. **You write the story.** There is no tool that advances the scene.
 
-Read [bounded turn procedure](bounded-turn.md) first. If a tool failed, the owner says "retry", "do it" or "check why", or the saved scene may be stale, read [recovery](recovery.md). Read [automatic capture](auto-transcript.md) if the owner has opted in to it, [transcript capture](capture.md) before saving a transcript and [checkpoint saving](checkpoint-save.md) before saving a checkpoint. Read [knowledge boundaries](knowledge-boundaries.md) before a character speaks about a shared past, a secret or a private message, and [lore authoring](lore-authoring.md) before inventing new ordinary history.
+Read [bounded turn procedure](bounded-turn.md) first. If a tool failed, the owner says "retry", "do it" or "check why", or the saved scene may be stale, read [recovery](recovery.md). Read [automatic capture](auto-transcript.md) if the owner has opted in to it, [transcript capture](capture.md) before saving a transcript and [checkpoint saving](checkpoint-save.md) before saving a checkpoint. Read [knowledge boundaries](knowledge-boundaries.md) before a character speaks about a shared past, a secret or a private message, and [lore authoring](lore-authoring.md) before inventing new ordinary history. Read [source adaptation](source-adaptation.md) when populating a canon from an existing franchise or book.
 
 ## Tools
 

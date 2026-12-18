@@ -14,7 +14,7 @@ As a Cloudflare Worker: `server/src/http.mjs` default export (`/mcp`, `/status`)
 
 ## Claude Code plugin
 
-`python3 scripts/build_hosts.py` assembles `dist/claude-code/` (skill from `skills/storyweave/`, commands and manifests from `hosts/claude-code/`, a copy of the server) and fills in `story.yaml`. Try it with `claude --plugin-dir dist/claude-code`, after exporting `STORYWEAVE_REPO` (or setting `repo:` in `story.yaml`) and a read-only `GITHUB_TOKEN`. Commands: `/storyweave:start`, `/storyweave:lookup`, `/storyweave:transcript`, `/storyweave:checkpoint`. Writes stay off unless you also export `STORYWEAVE_CHECKPOINT_WRITES=enabled` (and, ideally, a separate `GITHUB_WRITE_TOKEN` and a random `STORYWEAVE_PLAN_SECRET`, e.g. `openssl rand -hex 32`; without the latter, checkpoint plans are signed with the write token).
+`python3 scripts/build_hosts.py` assembles `dist/claude-code/` (skill from `skills/storyweave/`, commands and manifests from `hosts/claude-code/`, a copy of the server) and fills in `story.yaml`. Try it with `claude --plugin-dir dist/claude-code`, after exporting `STORYWEAVE_REPO` (or setting `repo:` in `story.yaml`) and a read-only `GITHUB_TOKEN`. Commands: `/storyweave:start`, `/storyweave:lookup`, `/storyweave:transcript`, `/storyweave:checkpoint`, `/storyweave:adapt <franchise> [--sources <dir>]` (indexes your source files or finds sources, builds a cited ledger; helpers `control/tools/index_sources.py <dir> --write` and `control/tools/check_source_tags.py --canon <ID>`, `control/tools/audit_sample.py --canon <ID>` (random audit packet for an independent check); a plugin hook logs fetched pages to `reference/FETCH_LOG.jsonl` so the checker can verify "fetched" claims). Writes stay off unless you also export `STORYWEAVE_CHECKPOINT_WRITES=enabled` (and, ideally, a separate `GITHUB_WRITE_TOKEN` and a random `STORYWEAVE_PLAN_SECRET`, e.g. `openssl rand -hex 32`; without the latter, checkpoint plans are signed with the write token).
 
 ## ChatGPT / Codex plugin and Cloudflare Worker
 
@@ -30,4 +30,4 @@ As a Cloudflare Worker: `server/src/http.mjs` default export (`/mcp`, `/status`)
 
 ## Getting started
 
-Coming from Pathweave? See `docs/MIGRATING-FROM-PATHWEAVE.md`. See `docs/POPULATING.md` for the order to fill a canon in and `canons/EXAMPLE/` for a small worked example that passes every check. `advance_transcript` (optional per-reply gate for automatic capture) is described in `skills/storyweave/auto-transcript.md`.
+Coming from Pathweave? See `docs/MIGRATING-FROM-PATHWEAVE.md`. See `docs/POPULATING.md` for the order to fill a canon in, `docs/ADAPTING-SOURCE-MATERIAL.md` for basing it on an existing franchise, and `canons/EXAMPLE/` for a small worked example that passes every check. `advance_transcript` (optional per-reply gate for automatic capture) is described in `skills/storyweave/auto-transcript.md`.

@@ -1,3 +1,4 @@
+import os
 import json
 import re
 import tomllib
@@ -50,10 +51,10 @@ class BuildHostsTests(unittest.TestCase):
         skill = (plugin / 'skills/storyweave/SKILL.md').read_text()
         self.assertTrue(skill.startswith('---\nname: storyweave\ndescription: '))
         self.assertIn('"The Lighthouse Keeper"', skill)
-        for guide in ('bounded-turn', 'recovery', 'capture', 'auto-transcript', 'checkpoint-save', 'knowledge-boundaries', 'lore-authoring'):
+        for guide in ('bounded-turn', 'recovery', 'capture', 'auto-transcript', 'checkpoint-save', 'knowledge-boundaries', 'lore-authoring', 'source-adaptation'):
             self.assertTrue((plugin / f'skills/storyweave/{guide}.md').is_file(), guide)
             self.assertIn(f'({guide}.md)', skill)  # every guide is linked from the entry point
-        for cmd in ('start', 'lookup', 'transcript', 'checkpoint'):
+        for cmd in ('start', 'lookup', 'transcript', 'checkpoint', 'adapt'):
             text = (plugin / f'commands/{cmd}.md').read_text()
             self.assertTrue(text.startswith('---\ndescription: '), cmd)
         self.assertTrue((plugin / 'server/src/stdio.mjs').is_file())
@@ -61,6 +62,16 @@ class BuildHostsTests(unittest.TestCase):
         for f in plugin.rglob('*'):
             if f.is_file():
                 self.assertNotIn('{{', f.read_text(), f)
+
+    def test_fetch_log_hook_is_shipped_and_cannot_block(self):
+        self.assertEqual(self.build().returncode, 0)
+        hooks = json.loads((self.out / 'claude-code/hooks/hooks.json').read_text())['hooks']['PostToolUse']
+        self.assertEqual(hooks[0]['matcher'], 'WebFetch')
+        command = hooks[0]['hooks'][0]['command']
+        # In a project without control/tools/log_fetch.py the hook must exit 0, never 2 (a blocking error).
+        with tempfile.TemporaryDirectory() as empty:
+            r = subprocess.run(['sh', '-c', command], env={**os.environ, 'CLAUDE_PROJECT_DIR': empty}, input='{}', capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_skill_only_promises_tools_that_exist(self):
         self.build()

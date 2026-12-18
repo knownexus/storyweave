@@ -11,6 +11,8 @@ Storyweave starts empty on purpose. `canons/EXAMPLE/` is a small fictional canon
 
 ## 1. Fill the canon, in this order
 
+Basing the story on an existing franchise or book? Read `docs/ADAPTING-SOURCE-MATERIAL.md` first: it covers choosing a continuity edition, citing sources and keeping invented lore consistent with them.
+
 Everything lives under `canons/<ID>/`. Write **only what the source material or the owner has established**. Leave unknowns unknown (see step 5).
 
 | Order | File | What to put in it |
