@@ -112,10 +112,10 @@ A sync merges every safe PENDING change into long-term authority.
 3. Work whole PENDING entries oldest first; the rest stay PENDING and are named in the report. For each, find the exact authority files it changes and never broaden it past its source.
 4. Update higher-authority files first, then mirrors.
 5. Keep uncertain or unsupported changes PENDING/PARTIAL.
-6. Verify every target by re-reading it. Mark an entry MERGED only when each target on its `Targets:` line holds the new fact and directly contradicting lines are marked superseded.
+6. Verify every target by re-reading it. Mark an entry MERGED only when each target on its `Targets:` line holds the new fact and directly contradicting lines are marked superseded. The first word of `**Status:**` is the label rotation reads: MERGED once the entry's own facts are all in place, PARTIAL only while the entry itself still has unmerged deltas, which it names.
 7. Update scene registry and time line if the scene changed.
 8. Land everything after the capture as one commit `<CANON> sync SYNCnnn: [CPnnn] <summary>`, then verify.
-9. **Rotate when large.** If the ledger exceeds about 30 KB or the state about 25 KB, archive the exact files to `ledger_archive/` and `state_archive/` in one following commit and keep only the live essentials. Archives are verbatim; never delete or reword an entry.
+9. **Rotation is automatic.** When a push leaves the startup core set above 135 KiB, CI (`rotate_ledger.yml`) runs `control/tools/rotate_ledger.py`: the exact ledger is archived verbatim to `ledger_archive/`, and the live ledger keeps its metadata, the current checkpoint and sync, and every entry not labelled MERGED/COMPLETE/SUPERSEDED/RESOLVED/HISTORICAL. Do not rotate by hand; re-read the branch before the next write. If CI reports nothing to rotate, label merged entries (step 6) or condense the state.
 
 ---
 

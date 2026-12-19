@@ -1,70 +1,45 @@
-import { handleActions } from './src/actions.mjs';
-import OAuthProvider from '@cloudflare/workers-oauth-provider';
-import { handleMcp, handleStatus } from './src/http.mjs';
+import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
+import { handleActions } from './actions.mjs';
+import { handleMcp, handleStatus } from './http.mjs';
+import { callback, configured, ownerAuth, SCOPE } from './owner-auth.mjs';
 
-const deny = () => new Response('Access denied', { status: 403 });
-const ownerLogin = {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname !== '/authorize') return new Response('Not found', { status: 404 });
-    let auth;
-    try {
-      auth = await env.OAUTH_PROVIDER.parseAuthRequest(request);
-    } catch {
-      return deny();
-    }
-    if (auth.redirectUri !== env.STORYWEAVE_CALLBACK || auth.codeChallengeMethod !== 'S256' ||
-        !auth.codeChallenge || auth.scope.some(s => !['storyweave', 'offline_access'].includes(s))) return deny();
-    if (request.method === 'GET') {
-      return new Response(`<!doctype html><meta charset="utf-8"><title>Connect Storyweave</title>
-        <h1>Connect ChatGPT to Storyweave?</h1>
-        <p>This grants access to all configured stories, including any enabled writes.
-        Only approve a connection you started in ChatGPT. Close this tab to cancel.</p>
-        <form method="post"><label>Storyweave owner key
-        <input name="key" type="password" required autocomplete="off"></label>
-        <button>Allow access</button></form>`, { headers: {
-        'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
-        'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
-        'Referrer-Policy': 'strict-origin',
-      } });
-    }
-    if (request.method !== 'POST' || request.headers.get('origin') !== url.origin ||
-        !request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return deny();
-    const key = (await request.formData()).get('key');
-    const bytes = new TextEncoder();
-    if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key) ||
-        !crypto.subtle.timingSafeEqual(bytes.encode(key), bytes.encode(env.STORYWEAVE_OWNER_KEY))) return deny();
-    const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
-      request: auth, userId: 'owner', scope: auth.scope, metadata: {}, props: { owner: true },
-    });
-    return Response.redirect(redirectTo, 303);
-  },
-};
-
-const api = {
-  fetch(request, env, ctx) {
-    if (!ctx.props?.owner) return deny();
-    switch (new URL(request.url).pathname) {
-      case '/mcp': return handleMcp(request, env);
-      case '/mcp/status': return handleStatus(request, env);
-      default: return new Response('Not found', { status: 404 });
-    }
-  },
-};
-
+// Never infer the canonical public issuer from an untrusted Host or forwarded header.
 export default {
-  fetch(request, env, ctx) {
-    const { origin, pathname } = new URL(request.url);
+  async fetch(request, env, ctx) {
+    const { pathname } = new URL(request.url);
     if (pathname === '/openapi.json' || pathname.startsWith('/actions/')) return handleActions(request, env);
-    if (origin !== env.STORYWEAVE_ORIGIN || !/^[a-f0-9]{64}$/.test(env.STORYWEAVE_OWNER_KEY ?? '') ||
-        !env.STORYWEAVE_CALLBACK?.startsWith('https://chatgpt.com/')) return deny();
+    let resource;
+    try { resource = new URL(env.STORYWEAVE_MCP_RESOURCE || env.STORYWEAVE_ORIGIN + '/mcp'); } catch {
+      return new Response('OAuth resource is not configured', { status: 503 });
+    }
+    if (resource.protocol !== 'https:' || resource.pathname !== '/mcp' || resource.search || resource.hash ||
+        resource.username || resource.password || resource.origin !== new URL(request.url).origin ||
+        !configured(env) || !env.OAUTH_KV) {
+      return new Response('OAuth configuration unavailable', { status: 503 });
+    }
     const provider = new OAuthProvider({
-      apiRoute: '/mcp', apiHandler: api, defaultHandler: ownerLogin,
-      authorizeEndpoint: '/authorize', tokenEndpoint: '/token', clientRegistrationEndpoint: '/register',
-      scopesSupported: ['storyweave', 'offline_access'], clientIdMetadataDocumentEnabled: false,
-      resourceMetadata: { resource: origin + '/mcp', authorization_servers: [origin] },
-      accessTokenTTL: 3600, refreshTokenTTL: 2592000,
+      apiRoute: '/mcp',
+      apiHandler: { fetch: (req, bindings, context) => {
+        if (context.props?.userId !== 'owner') return new Response('Access denied', { status: 403 });
+        if (pathname === '/mcp/status') return handleStatus(req, bindings);
+        if (pathname !== '/mcp') return new Response('Not found', { status: 404 });
+        return handleMcp(req, bindings);
+      }},
+      defaultHandler: { fetch: ownerAuth },
+      authorizeEndpoint: '/authorize',
+      tokenEndpoint: '/oauth/token',
+      clientRegistrationEndpoint: '/oauth/register',
+      resourceMetadata: { resource: resource.href, authorization_servers: [resource.origin], resource_name: 'Storyweave' },
+      scopesSupported: [SCOPE],
+      requiredScopes: [SCOPE],
+      clientIdMetadataDocumentEnabled: true,
+      clientRegistrationCallback: ({ clientMetadata }) => {
+        if (!Array.isArray(clientMetadata.redirect_uris) || !clientMetadata.redirect_uris.length ||
+            clientMetadata.redirect_uris.some(uri => uri !== callback(env))) {
+          return { code: 'invalid_redirect_uri', description: 'Register the configured ChatGPT callback only.' };
+        }
+      },
     });
     return provider.fetch(request, env, ctx);
-  },
+  }
 };

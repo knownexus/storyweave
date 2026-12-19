@@ -140,8 +140,12 @@ class BuildHostsTests(unittest.TestCase):
         d = self.out / 'worker'
         cfg = tomllib.loads((d / 'wrangler.toml').read_text())
         self.assertEqual(cfg['name'], 'lighthouse-mcp')
-        self.assertEqual(cfg['main'], 'worker.mjs')
-        self.assertEqual(cfg['vars'], {'STORYWEAVE_REPO': 'acme/lighthouse-canon', 'STORYWEAVE_BRANCH': 'main', 'STORYWEAVE_CHECKPOINT_WRITES': 'disabled'})
+        self.assertEqual(cfg['main'], 'src/worker.mjs')
+        self.assertTrue((d / 'src/worker.mjs').is_file())
+        self.assertTrue((d / 'src/owner-auth.mjs').is_file())
+        self.assertIn('global_fetch_strictly_public', cfg['compatibility_flags'])
+        self.assertIn('STORYWEAVE_MCP_RESOURCE', cfg['vars'])
+        self.assertEqual(cfg['vars'], {'STORYWEAVE_MCP_RESOURCE': '', 'STORYWEAVE_REPO': 'acme/lighthouse-canon', 'STORYWEAVE_BRANCH': 'main', 'STORYWEAVE_CHECKPOINT_WRITES': 'disabled'})
         self.assertTrue((d / 'src/http.mjs').is_file())
         self.assertFalse((d / 'src/stdio.mjs').exists())
         self.assertNotIn('GITHUB_TOKEN =', (d / 'wrangler.toml').read_text().replace('wrangler secret put GITHUB_TOKEN', ''), 'no secret in the config')
@@ -162,15 +166,13 @@ class BuildHostsTests(unittest.TestCase):
             (self.tmp / 'story.yaml').write_text(story.replace(old, new))
             self.assertNotEqual(self.build('--host', 'all').returncode, 0, new)
 
-    @unittest.skipUnless(HAVE_NODE, 'node not installed')
-    def test_worker_oauth_bundle(self):
-        self.build('--host', 'cloudflare-worker')
+    def test_multi_story_worker(self):
+        shutil.copy(ROOT / 'story.yaml', self.tmp / 'story.yaml')
+        self.assertEqual(self.build('--host', 'cloudflare-worker').returncode, 0)
         worker = self.out / 'worker'
-        config = tomllib.loads((worker / 'wrangler.toml').read_text())
-        self.assertEqual(config['kv_namespaces'], [{'binding': 'OAUTH_KV'}])
-        self.assertIn('@cloudflare/workers-oauth-provider', json.loads((worker / 'package.json').read_text())['dependencies'])
-        self.assertIn('OAuthProvider', (worker / config['main']).read_text())
-        self.assertTrue((worker / 'package-lock.json').is_file())
+        self.assertEqual(tomllib.loads((worker / 'wrangler.toml').read_text())['vars']['STORYWEAVE_STORIES'], '{}')
+        for module in ('stories', 'actions', 'owner-auth', 'worker'):
+            self.assertTrue((worker / 'src' / (module + '.mjs')).is_file())
 
     def test_unfilled_story_warns_but_builds(self):
         shutil.copy(ROOT / 'story.yaml', self.tmp / 'story.yaml')
