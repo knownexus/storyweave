@@ -2,6 +2,7 @@ import { loadMode } from './mode.mjs';
 import { openCanon } from './open.mjs';
 import { chapterDirPath, listChapters, currentChapter, lastChapter } from './chapters.mjs';
 import { loadPlotPoints, duePlotPoints } from './plotpoints.mjs';
+import { backlogSummary } from './sync.mjs';
 
 const field = (text, re) => re.exec(text)?.[1]?.trim() ?? null;
 
@@ -71,6 +72,7 @@ export async function sceneContext(config, fetcher, args) {
     current_state: state.text.slice(0, TEXT_LIMIT),
     current_state_truncated: state.text.length > TEXT_LIMIT,
     pending_ledger_entries: pending,
+    backlog: await backlogSummary(snapshot, canon, state.text, ledger.text),
     on_demand: [rules.path, invariants?.path].filter(Boolean),
     provenance: snapshot.provenance(),
     pin_hint: 'Reuse grounding_sha as pinned_sha for the rest of this scene; omit it to re-ground at the latest head.',

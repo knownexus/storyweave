@@ -12,15 +12,18 @@ A story is either **roleplay** (the owner plays a character, you play the world)
 
 This skill keeps a long-running collaborative story consistent with its canon repository. The canon lives in a GitHub repository; the Storyweave MCP tools read it at one pinned commit and can save exact transcript captures. The tools retrieve evidence and save authorized data. **You write the story.** There is no tool that advances the scene.
 
-Read [bounded turn procedure](bounded-turn.md) first. If a tool failed, the owner says "retry", "do it" or "check why", or the saved scene may be stale, read [recovery](recovery.md). Read [automatic capture](auto-transcript.md) if the owner has opted in to it, [transcript capture](capture.md) before saving a transcript and [checkpoint saving](checkpoint-save.md) before saving a checkpoint. Read [knowledge boundaries](knowledge-boundaries.md) before a character speaks about a shared past, a secret or a private message, and [lore authoring](lore-authoring.md) before inventing new ordinary history. Read [source adaptation](source-adaptation.md) when populating a canon from an existing franchise or book.
+Read [bounded turn procedure](bounded-turn.md) first. If a tool failed, the owner says "retry", "do it" or "check why", or the saved scene may be stale, read [recovery](recovery.md). Read [automatic capture](auto-transcript.md) if the owner has opted in to it, [transcript capture](capture.md) before saving a transcript and [checkpoint saving](checkpoint-save.md) before saving a checkpoint and [sync](sync.md) before merging ledger entries into canon. Read [knowledge boundaries](knowledge-boundaries.md) before a character speaks about a shared past, a secret or a private message, and [lore authoring](lore-authoring.md) before inventing new ordinary history. Read [source adaptation](source-adaptation.md) when populating a canon from an existing franchise or book.
 
 ## Tools
 
 | Tool | Kind | Use |
 |---|---|---|
-| `get_scene_context` | read | Ground a session: resolves the canon, pins one commit, returns the saved scene, current state, PENDING ledger entries and provenance. |
+| `get_scene_context` | read | Ground a session: resolves the canon, pins one commit, returns the saved scene, current state, PENDING ledger entries, a short `backlog` and provenance. |
 | `continuity_lookup` | read | Find cited canon lines for a name, fact or phrase, and what was said in transcripts (`transcript_evidence`, not canon). `scope`: `canon`, `transcripts` or `all` (default). A miss is not proof a fact is absent. |
 | `capture_visible_tail` | write | Save the exact visible chat tail as one immutable capture. Dry run unless `apply: true`; refused unless the server enables writes. |
+| `get_sync_status` | read | What is waiting to reach canon: open ledger entries (oldest first), captures after the saved endpoint, search-index freshness. |
+| `prepare_sync` | read | Plan a sync: exact edits to canon files for whole open ledger entries, oldest first; relabels them MERGED or PARTIAL. Writes nothing. |
+| `save_sync` | write | Commit a reviewed sync plan as one verified commit. Only on the owner's explicit request. |
 | `get_knowledge_context` | read | Who knows, witnessed or cannot remember what, from explicit canon statements, with citations. Defaults to the people present in the saved scene. |
 | `validate_draft` | read | Bounded rule checks on your drafted reply: voice rules, alias leaks, speaking for the owner's characters, repeating what a present character is recorded as not knowing. |
 | `advance_transcript` | write | Optional per-reply gate for automatic capture: counts the unsaved tail and saves it when the owner's thresholds are reached. Only with the owner's opt-in. |
@@ -41,6 +44,6 @@ The live canonical branch overrides your memory, summaries and earlier conversat
 3. **Check what the reply depends on.** For anything a character may or may not know, call `get_knowledge_context` once for the characters involved. For an established fact, promise, relationship, hidden knowledge or exact wording, use `continuity_lookup` once per distinct fact and reuse what you already opened. Preserve unknowns: never invent an answer to something canon leaves open.
 4. **Write the reply.** Keep each character's own voice, motives and agency; never decide for the owner's character. One final version, no retractions.
    Before presenting a draft that has dialogue, secrets or a roleplay-voice rule at stake, call `validate_draft` once with it. `BLOCK` means revise and present the revision; `REVIEW` means look at the cited line and use judgment; `PASS_BOUNDED` only means no rule fired. Never describe the result as approval.
-5. **Save only when asked.** A capture needs the owner's request or standing opt-in. A checkpoint needs an explicit request (`[[checkpoint]]` or plain words) and always follows a capture. Syncs into canon are not available in this plugin yet.
+5. **Save only when asked.** A capture needs the owner's request or standing opt-in. A checkpoint needs an explicit request (`[[checkpoint]]` or plain words) and always follows a capture. A sync needs an explicit request (`[[sync]]` or plain words): see [sync](sync.md). When `get_scene_context` reports `backlog.attention: true`, mention it once per session in one line.
 
 Never describe your own review as independent server approval: the tools return evidence, not a verdict on prose.
