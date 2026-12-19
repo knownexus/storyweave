@@ -48,7 +48,7 @@ export async function handleStatus(request, env, fetcher = fetch) {
   if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
   const tools = availableTools(env);
   try {
-    const config = storyConfig(env, new URL(request.url).searchParams.get('story_id') ?? '');
+    const config = await storyConfig(env, new URL(request.url).searchParams.get('story_id') ?? '', fetcher);
     const s = await Snapshot.open(config, fetcher);
     const registry = parseRegistry((await s.read('control/branch_registry.yaml')).text);
     return json({ github: 'connected', repo: config.repo, pinned_sha: s.sha, primary: registry.primary, canons: Object.keys(registry.branches), mcp: 'healthy', tool_count: tools.length });

@@ -3,9 +3,9 @@ import { loadConfig } from './config.mjs';
 import { sceneContext } from './scene.mjs';
 import { canon, tools } from './tools.mjs';
 
-const storyId = { type: 'string', pattern: '^[a-z][a-z0-9_-]{0,47}$' };
+import { storyId, registrations, registeredConfig, provisioningTools } from './provision.mjs';
 
-function catalog(env) {
+async function catalog(env) {
   let data;
   try { data = JSON.parse(env.STORYWEAVE_STORIES); } catch { /* fail closed below */ }
   const invalid = () => fail('CONFIG_STORIES', 'Configure distinct story IDs and owner/repository names.');
@@ -17,12 +17,19 @@ function catalog(env) {
         seen.has(repo.toLowerCase())) invalid();
     seen.add(repo.toLowerCase());
   }
-  return data;
+  const rows = await registrations(env);
+  if (rows.some(row => Object.hasOwn(data, row.story_id) || seen.has(row.repo.toLowerCase()))) {
+    fail('STORY_CONFLICT', 'Static and registered stories overlap.');
+  }
+  return { fixed: data, rows };
 }
 
-export function storyConfig(env, id) {
+export async function storyConfig(env, id, fetcher) {
   if (env.STORYWEAVE_STORIES === undefined) return loadConfig(env);
-  const stories = catalog(env);
+  const { fixed: stories, rows } = await catalog(env);
+  const row = rows.find(r => r.story_id === id);
+  if (row && !row.active) fail('STORY_PENDING', 'Finish registration before opening this story.');
+  if (row) return registeredConfig(env, row, fetcher);
   if (!Object.hasOwn(stories, id)) fail('UNKNOWN_STORY', 'Choose a story_id from list_stories.');
   return loadConfig({ ...env, STORYWEAVE_REPO: stories[id] });
 }
@@ -62,9 +69,17 @@ const scoped = [...navigation, ...tools].map(tool => {
 });
 
 const multi = [{
-  name: 'list_stories', description: 'List available story IDs.', annotations: read,
+  name: 'list_stories', catalogTool: true, description: 'List available story IDs.', annotations: read,
   inputSchema: { type: 'object', additionalProperties: false, properties: {} },
-  run: env => ({ stories: Object.keys(catalog(env)).sort() }),
+  async run(env) {
+    const { fixed, rows } = await catalog(env);
+    const pending = rows.filter(row => !row.active).map(row => row.story_id).sort();
+    return { ...(pending.length ? { pending } : {}), stories: [...Object.keys(fixed), ...rows.filter(row => row.active).map(row => row.story_id)].sort() };
+  },
 }, ...scoped];
 
-export const availableTools = env => env.STORYWEAVE_STORIES === undefined ? tools : multi;
+const managed = [...multi, ...provisioningTools(catalog)];
+export function availableTools(env) {
+  if (env.STORYWEAVE_STORIES === undefined) return tools;
+  return env.STORYWEAVE_DB && env.STORYWEAVE_PROVISIONING === 'enabled' ? managed : multi;
+}

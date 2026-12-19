@@ -31,14 +31,15 @@ export async function handleRpc(rpc, { env = {}, fetcher = fetch } = {}) {
     case 'ping':
       return ok(id, {});
     case 'tools/list':
-      return ok(id, { tools: tools.map(({ run, ...definition }) => definition) });
+      return ok(id, { tools: tools.map(({ run, catalogTool, ...definition }) => definition) });
     case 'tools/call': {
       const tool = tools.find((t) => t.name === rpc.params?.name);
       if (!tool) return err(id, -32602, 'Unknown tool.');
+      if (isNotification && tool.catalogTool) return null;
       const args = rpc.params.arguments ?? {};
       try {
         validateArgs(tool.inputSchema, args);
-        const config = tool.name === 'list_stories' ? env : storyConfig(env, args.story_id);
+        const config = tool.catalogTool ? env : await storyConfig(env, args.story_id, fetcher);
         return ok(id, text(await tool.run(config, fetcher, args)));
       } catch (e) {
         if (e instanceof StoryError) return ok(id, text({ status: 'ERROR', code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) }, true));

@@ -189,6 +189,7 @@ def build_worker(root: Path, out: Path, values: dict) -> Path:
     pkg["devDependencies"] = {"miniflare": "4.20260730.0", "esbuild": "0.28.2"}
     pkg["scripts"]["test:oauth"] = "node --test src/owner-auth.test.mjs && node oauth-integration.mjs"
     (dest / "package.json").write_text(json.dumps(pkg, indent=2) + "\n", encoding="utf-8")
+    shutil.copyfile(root / "hosts/cloudflare-worker/stories.sql", dest / "stories.sql")
     shutil.copyfile(root / "hosts/cloudflare-worker/actions-smoke.mjs", dest / "actions-smoke.mjs")
     shutil.copyfile(root / "hosts/cloudflare-worker/oauth-integration.mjs", dest / "oauth-integration.mjs")
     shutil.copyfile(root / "hosts/cloudflare-worker/owner-auth.test.mjs", dest / "src/owner-auth.test.mjs")
