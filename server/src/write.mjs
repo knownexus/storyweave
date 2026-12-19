@@ -1,4 +1,5 @@
 import { fail } from './errors.mjs';
+import { request } from './github.mjs';
 
 const encoder = new TextEncoder();
 
@@ -41,29 +42,31 @@ export async function open(config, purpose, token) {
   return data;
 }
 
-/** One authenticated GitHub mutation. 409/422 -> WRITE_CONFLICT; callers decide what that means. */
+/**
+ * One authenticated GitHub mutation. 409/422 -> WRITE_CONFLICT; callers decide what that means.
+ * Creating git blobs, trees and commits is safe to repeat (nothing is reachable until the ref
+ * moves), so those retry; a ref update or contents PUT is sent once, and a lost answer becomes
+ * WRITE_OUTCOME_UNKNOWN for the caller to resolve by re-reading.
+ */
 export async function mutate(config, fetcher, path, method, body) {
+  const repeatable = method === 'POST' && /^git\/(blobs|trees|commits)$/.test(path);
   let r;
   try {
-    r = await fetcher(`https://api.github.com/repos/${config.repo}/${path}`, {
-      method,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(20_000),
-      headers: {
-        Authorization: `Bearer ${config.writeToken}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'Storyweave-MCP',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    fail('GITHUB_UNAVAILABLE', 'GitHub write did not complete; its outcome is unknown. Re-read before retrying.');
+    r = await request(config, fetcher, path, { method, body, token: config.writeToken, retry: repeatable });
+  } catch (e) {
+    if (repeatable) throw e;
+    fail('WRITE_OUTCOME_UNKNOWN', 'GitHub did not answer the write; its outcome is unknown until the branch is re-read.');
   }
   if (r.status === 409 || r.status === 422) fail('WRITE_CONFLICT', 'GitHub rejected the write because the target changed or already exists.');
   if (r.status === 401) fail('GITHUB_AUTH_FAILED', 'GitHub rejected the write token.');
   if (r.status === 403 || r.status === 404) fail('GITHUB_WRITE_DENIED', 'The token cannot write to the canon repository (needs Contents read/write).');
   if (!r.ok) fail('GITHUB_UNAVAILABLE', `GitHub write failed (${r.status}).`);
   return r.json();
+}
+
+/** The branch head as GitHub sees it now (never cached). */
+export async function branchHead(config, fetcher) {
+  const r = await request(config, fetcher, `git/ref/heads/${config.branch}`, { token: config.writeToken });
+  if (!r.ok) fail('GITHUB_UNAVAILABLE', `Could not re-read the branch (${r.status}).`);
+  return (await r.json()).object?.sha ?? null;
 }

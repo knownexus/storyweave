@@ -2,7 +2,7 @@ import { fail } from './errors.mjs';
 import { openCanon } from './open.mjs';
 import { loadMode, requireGuided } from './mode.mjs';
 import { commitFiles } from './commit.mjs';
-import { chapterDirPath, listChapters, currentChapter } from './chapters.mjs';
+import { chapterDirPath, listChapters, currentChapter, rebasedNote } from './chapters.mjs';
 
 export const PP_TYPES = ['immediate', 'upcoming', 'long-term'];
 export const PP_STATUSES = ['OPEN', 'DUE', 'RESOLVED', 'DROPPED'];
@@ -201,6 +201,7 @@ export async function updatePlotPoints(config, fetcher, args) {
   const result = applyPlotPointOps(base, args.ops, { chapter });
   const summary = { canon: canon.id, grounding_sha: snapshot.sha, changes: result.changes, points: result.points };
   if (!apply) return { status: 'DRY_RUN', ...summary, message: 'Nothing was written. Call again with apply: true to commit these changes.' };
-  const done = await commitFiles(config, fetcher, snapshot, [{ path, text: result.text }], `${canon.id} plot points: ${result.changes[0]}`);
-  return { status: 'UPDATED', ...summary, commit_sha: done.commit_sha, verified: true };
+  const dir = chapterDirPath(canon, info.guided);
+  const done = await commitFiles(config, fetcher, snapshot, [{ path, text: result.text }], `${canon.id} plot points: ${result.changes[0]}`, { watch: [`${dir}/`] });
+  return { status: 'UPDATED', ...summary, commit_sha: done.commit_sha, verified: true, ...rebasedNote(done) };
 }

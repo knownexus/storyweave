@@ -113,6 +113,7 @@ test('save fails closed when the state moved, the branch advanced, or GitHub den
   const g = fresh();
   const { plan_token } = await call(g, 'prepare_checkpoint', args());
   g.files['canons/MAIN/00_CURRENT_STATE.md'] += '\nExtra line.\n';
+  g.advance();
   assert.equal((await call(g, 'save_checkpoint', { plan_token })).code, 'CHECKPOINT_CONFLICT');
   assert.equal(g.git.refUpdates.length, 0);
 
@@ -254,4 +255,24 @@ test('an explicit STORYWEAVE_PLAN_SECRET signs plans independently of the write 
   const t2 = (await call(g2, 'prepare_checkpoint', args(), withSecret)).plan_token;
   assert.equal((await call(g2, 'save_checkpoint', { plan_token: t2 }, { ...withSecret, STORYWEAVE_PLAN_SECRET: 'another' })).code, 'PLAN_INVALID');
   assert.equal((await call(g2, 'save_checkpoint', { plan_token: t2 })).code, 'PLAN_INVALID', 'without the secret the write-token key does not open it');
+});
+
+test('a transcript import landing during the save is committed over; a new capture is not', async () => {
+  const g = fresh();
+  const { plan_token } = await call(g, 'prepare_checkpoint', args());
+  g.git.interveneOnRef.push({ 'canons/MAIN/transcripts/sessions/y/TX.md': 'imported\n', 'canons/MAIN/transcripts/live/manifest.yaml': 'next_sequence: 3\n' });
+  const v = await call(g, 'save_checkpoint', { plan_token });
+  assert.equal(v.status, 'SAVED');
+  assert.equal(v.rebased_over_commits, 1);
+  assert.equal(v.base_sha, 'a'.repeat(40));
+  assert.deepEqual(g.git.refUpdates[0].parents, [v.parent_sha]);
+  assert.equal(g.files['canons/MAIN/transcripts/sessions/y/TX.md'], 'imported\n');
+
+  const g2 = fresh();
+  const t2 = (await call(g2, 'prepare_checkpoint', args())).plan_token;
+  g2.git.interveneOnRef.push({ 'canons/MAIN/transcripts/live/captures/CAP-MN-20260102-000002.md': 'x' });
+  const c = await call(g2, 'save_checkpoint', { plan_token: t2 });
+  assert.equal(c.code, 'CHECKPOINT_CONFLICT');
+  assert.deepEqual(c.details.changed_paths, ['canons/MAIN/transcripts/live/captures/CAP-MN-20260102-000002.md']);
+  assert.equal(g2.git.refUpdates.length, 0);
 });

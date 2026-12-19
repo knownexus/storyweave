@@ -6,19 +6,22 @@ Read this when `get_scene_context` or another call did not complete, when the ow
 
 - Never say "I cannot execute the call" or "grounding is incomplete" without a tool call made in this turn. If none was made, make it now. Guessing a platform cause is not a result.
 - An earlier successful call does not satisfy a new start request.
-- On failure, report the returned `code` and `message` once, name the tool, and stop. If the tool is not present in this chat, say that and use the fallback below.
+- On failure, look at `retryable`. If it is `true`, send the same call once more (after `retry_after_s` seconds if given); the server has already retried GitHub itself. If it is `false`, or the retry fails too, report the `code`, `message` and `request_id` once, name the tool, and stop. If the tool is not present in this chat, say that and use the fallback below.
 
 ## Common codes
 
 | Code | Meaning | What to do |
 |---|---|---|
 | `CONFIG_REPO`, `GITHUB_NOT_CONFIGURED` | The server has no repository or token | The owner must set `STORYWEAVE_REPO` / `GITHUB_TOKEN`. Do not retry. |
-| `GITHUB_AUTH_FAILED`, `GITHUB_ACCESS_OR_RATE_LIMIT` | Bad token or rate limit | Report; wait or fix the token. |
+| `GITHUB_AUTH_FAILED`, `GITHUB_ACCESS_OR_RATE_LIMIT` | Bad token, or no access to the repository | Report; the owner fixes the token. |
+| `GITHUB_UNAVAILABLE`, `GITHUB_TIMEOUT`, `GITHUB_RATE_LIMITED` (`retryable: true`) | GitHub was down, slow or rate-limited after the server's own retries | Retry once, after `retry_after_s` if given; then report. |
+| `WRITE_OUTCOME_UNKNOWN` | GitHub's answer to a write was lost and the branch could not be re-read | Nothing is known to be saved. Re-ground and check for the capture or checkpoint before writing again. |
 | `CANON_UNKNOWN` | Not a registered canon | Use one of `details.registered`. |
 | `SHA_NOT_ON_BRANCH` | Pin is not on the branch | Drop `pinned_sha` and re-ground. |
 | `WRITES_DISABLED` | The server has writes off | Say so; the owner enables `STORYWEAVE_CHECKPOINT_WRITES`. |
-| `CHECKPOINT_CONFLICT` | State, ledger or branch changed after prepare | Nothing was written. Re-read, then prepare again. |
-| `COMMIT_CONFLICT` | The branch moved before a guided-mode save (`save_chapter`, `update_plot_points`) could land | Nothing was written. Re-ground, then dry-run again. |
+| `CHECKPOINT_CONFLICT` | State, ledger, a newer capture or the registry changed after prepare (`details.changed_paths` names them) | Nothing was written. Re-read, then prepare again. Commits to other files (transcript imports, index builds) never cause this: the server saves over them. With `retryable: true` the branch was just busy: retry once. |
+| `COMMIT_CONFLICT` | A file a guided-mode save (`save_chapter`, `update_plot_points`) depends on changed first (`details.changed_paths`) | Nothing was written. Re-ground, then dry-run again. With `retryable: true`, retry once. |
+| `SYNC_CONFLICT`, `SYNC_ORDER`, `SYNC_TARGET_UNMET` | See [sync](sync.md) | Nothing was written. Fix the plan and prepare again. |
 | `COMMIT_UNVERIFIED` | A commit landed (`details.commit_sha`) but did not re-read as sent | Do not report success. Re-ground, check the files and tell the owner. |
 | `CONFIG_INVALID` | `story.yaml` is invalid (bad `mode` or `guided` field) | Nothing was written. Report the message; the owner fixes `story.yaml`, then re-ground and dry-run again. |
 | `SCENE_UNRESOLVED` | A Location or Present name is not in the registry (or is ambiguous) | Use a registry name/alias; otherwise ask the owner to add it. |

@@ -1,6 +1,6 @@
 # Checkpoint saving
 
-A checkpoint records where the scene stands: it updates the canon's `00_CURRENT_STATE.md` (checkpoint ID, saved endpoint, location, time, who is present) and appends one **PENDING** entry to `11_LIVE_SESSION_LEDGER.md`. It does not promote anything into canon files; that is the repository's own sync procedure.
+A checkpoint records where the scene stands: it updates the canon's `00_CURRENT_STATE.md` (checkpoint ID, saved endpoint, location, time, who is present) and appends one **PENDING** entry to `11_LIVE_SESSION_LEDGER.md`. It does not promote anything into canon files; that is a [sync](sync.md), a separate step on the owner's request.
 
 ## When
 
@@ -27,6 +27,7 @@ Only when the owner explicitly asks ("checkpoint", "save the scene", `[[checkpoi
 | `PREPARED` | Nothing written. Never describe it as saved. |
 | `SAVED` with `verified: true` | One commit, every file re-read at the new commit. Report the checkpoint ID and commit. |
 | `ALREADY_SAVED` | The same plan was already committed. Say so. |
-| error `CHECKPOINT_CONFLICT`, `CHECKPOINT_UNVERIFIED`, `PLAN_*` | Not saved (or unverified). Report the code; prepare again only if the owner still wants it. |
+| `SAVED` with `rebased_over_commits` | Saved. Other commits (usually a transcript import) landed first and touched none of the checkpoint's files, so it was committed on top of them. Report it like any save. |
+| error `CHECKPOINT_CONFLICT`, `CHECKPOINT_UNVERIFIED`, `PLAN_*` | Not saved (or unverified). Report the code and any `details.changed_paths`; prepare again only if the owner still wants it. |
 
 Never claim a save succeeded unless the result says `SAVED` and `verified: true`.

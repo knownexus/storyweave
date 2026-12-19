@@ -125,3 +125,31 @@ test('cross-language: the Python validators accept a capture written by the serv
   assert.equal(out.status, 0, out.stdout + out.stderr);
   assert.match(out.stdout, /^2 \[0, 0\] \[4, 2\]\nnext_sequence: 3$/m, out.stdout);
 });
+
+test('overlap is found across a run of short captures, not just the newest four', async () => {
+  const root = 'canons/MAIN/transcripts/live/captures';
+  const files = { ...FILES };
+  delete files[`${root}/CAP-MN-20260101-000001.md`];
+  const said = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`);
+  for (let n = 1; n <= 6; n++) {
+    const id = captureId('MN', new Date('2026-01-01T00:00:00Z'), n);
+    files[`${root}/${id}.md`] = renderCapture({ canon: 'MAIN', id, capturedAt: '2026-01-01T00:00:00Z', messages: messagesFromTail(tail(said[2 * n - 2], said[2 * n - 1])) });
+  }
+  files['canons/MAIN/transcripts/live/manifest.yaml'] = 'next_sequence: 7\n';
+  const { v } = await capture({ visible_tail: tail(...said, 'new question', 'new answer'), apply: false }, {}, files);
+  assert.equal(v.status, 'DRY_RUN');
+  assert.equal(v.overlap, 12);
+  assert.equal(v.message_count, 2);
+});
+
+test('a repeated request_id is reported as already captured, even if the tail was re-rendered', async () => {
+  const files = { ...FILES };
+  const first = await capture({ visible_tail: tail(...OLD, 'third', 'reply three'), request_id: 'req-20260101-a', apply: true }, {}, files);
+  assert.equal(first.v.status, 'CAPTURED');
+  assert.match(files[first.v.capture_path], /^request_id: req-20260101-a$/m);
+  const again = await capture({ visible_tail: tail('third ', 'reply three, edited'), request_id: 'req-20260101-a', apply: true }, {}, files);
+  assert.equal(again.v.status, 'ALREADY_CAPTURED');
+  assert.equal(again.v.capture_id, first.v.capture_id);
+  assert.equal(again.g.puts.written.length, 0, 'nothing written twice');
+  assert.equal((await capture({ visible_tail: tail('x'), request_id: 'bad id!' })).v.code, 'ARGUMENT_INVALID');
+});
