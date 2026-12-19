@@ -42,6 +42,14 @@ export default {
         }
       },
     });
+    // Older ChatGPT connector configurations may still have /token saved.
+    // Route internally (no redirect or second token implementation), preserving
+    // the method, form body, credentials and every provider security check.
+    if (pathname === '/token') {
+      const url = new URL(request.url);
+      url.pathname = '/oauth/token';
+      request = new Request(url, request);
+    }
     return provider.fetch(request, env, ctx);
   }
 };

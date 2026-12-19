@@ -44,7 +44,7 @@ try {
   const rpc={jsonrpc:'2.0',id:1,method:'tools/list'};
   const unauth=await req('/mcp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(rpc)}); assert.equal(unauth.status,401); console.log('challenge',unauth.headers.get('www-authenticate'));
   const register=await req('/oauth/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({redirect_uris:[callback],client_name:'Test ChatGPT',grant_types:['authorization_code','refresh_token'],response_types:['code'],token_endpoint_auth_method:'none'})}); const client=await register.json();  assert.equal(register.status,201);
-  const params=new URLSearchParams({response_type:'code',client_id:client.client_id,redirect_uri:callback,scope:'storyweave',state:'test-state',resource,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'});
+  const params=new URLSearchParams({response_type:'code',client_id:client.client_id,redirect_uri:callback,scope:'storyweave offline_access',state:'test-state',resource,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'});
   const get=await req('/authorize?'+params); const page=await get.text();  assert.equal(get.status,200); assert.equal(get.headers.get('referrer-policy'),'strict-origin');
   const cookie=get.headers.get('set-cookie').split(';')[0], handle=page.match(/name="handle" value="([^"]+)"/)[1];
   for (const origin of ['null','https://other.example']) {
@@ -52,7 +52,15 @@ try {
     assert.equal(rejected.status,403);
   }
   const consent=await req('/authorize',{method:'POST',redirect:'manual',headers:{origin:base,cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({handle,key,decision:'approve'})});  assert.equal(consent.status,302); assert.equal(consent.headers.get('referrer-policy'),'no-referrer'); const redirect=new URL(consent.headers.get('location')); assert.equal(redirect.searchParams.get('state'),'test-state'); assert.equal(redirect.searchParams.get('iss'),base);
-  const token=await req('/oauth/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',client_id:client.client_id,code:redirect.searchParams.get('code'),code_verifier:verifier,redirect_uri:callback,resource})}); const tokens=await token.json();  assert.equal(token.status,200);
+  // Exercise the legacy endpoint saved by existing ChatGPT connections.
+  const token=await req('/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',client_id:client.client_id,code:redirect.searchParams.get('code'),code_verifier:verifier,redirect_uri:callback,resource})}); const tokens=await token.json();  assert.equal(token.status,200); assert.ok(tokens.refresh_token);
+  const refresh=await req('/oauth/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:client.client_id,refresh_token:tokens.refresh_token,resource})});
+  assert.equal(refresh.status,200);
+  for (const endpoint of ['/token','/oauth/token']) {
+    const invalid=await req(endpoint,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',client_id:client.client_id,code:'invalid',code_verifier:verifier,redirect_uri:callback,resource})});
+    assert.equal(invalid.status,400);
+    assert.equal((await invalid.json()).error,'invalid_grant');
+  }
   const result=await req('/mcp',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tokens.access_token},body:JSON.stringify(rpc)}); console.log('MCP',result.status); assert.equal(result.status,200); const response=await result.json(); assert.ok(response.result.tools.length);
   const db = await mf.getD1Database('STORYWEAVE_DB');
   await db.prepare(readFileSync('stories.sql', 'utf8')).run();

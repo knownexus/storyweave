@@ -29,6 +29,8 @@ curl -i -X POST "$BASE/mcp" -H 'Content-Type: application/json' -d '{"jsonrpc":"
 
 Expect 200 JSON discovery with issuer, authorization/token/registration endpoints and S256; expect 401 with resource metadata challenge for the unauthorized MCP call, never canon or tool output. Then retry OAuth discovery in ChatGPT, select DCR, and choose **none** for public-client token authentication if prompted. On the authorization page verify the client/callback and enter the owner key. Test grounding in a fresh connected chat. The former public /status endpoint no longer exposes repository details.
 
+Existing ChatGPT connections may retain the legacy token endpoint `/token`. The Worker forwards it internally to the same OAuth provider token handler; discovery continues to advertise the canonical `/oauth/token`. New connections should use the discovered endpoint.
+
 ## Writes and credentials
 
 Preserve the existing `STORYWEAVE_CHECKPOINT_WRITES` policy. Writes default to disabled. If enabling intentionally, use a separate least-privilege `GITHUB_WRITE_TOKEN` and `STORYWEAVE_PLAN_SECRET` (long random secret, so outstanding signed checkpoint plans survive GitHub token rotation). OAuth registration is public but never grants canon access; explicit owner authentication and consent are required. Configure rate limits for /authorize and /oauth/register to limit abuse. Keep the owner key and all GitHub tokens in Worker secrets. Rotate a leaked owner key and revoke outstanding grants/tokens via the provider's documented mechanisms; key rotation alone does not revoke grants.
@@ -132,16 +134,3 @@ POST, inspect GitHub before retrying. Manual registration requires the same
 owner/story-ID naming pattern and GitHub template provenance. A public,
 renamed or replaced repository will fail identity checks. No tool deletes,
 overwrites or changes the visibility of a repository.
-
-## Cloudflare Workers Builds
-
-For a connected Git repository, the repository-root build command is
-`bash scripts/deploy_cloudflare_worker.sh build`. It assembles the Worker,
-installs its dependencies, and runs the OAuth integration tests before deploying.
-Set the production deploy command to
-`bash scripts/deploy_cloudflare_worker.sh deploy <oauth-kv-id> <story-db-id>`,
-substituting the existing binding IDs in the Cloudflare dashboard only. The
-helper generates a private, ephemeral deployment configuration with CIMD's
-required compatibility flag and preserves existing runtime variables and secrets.
-Do not use the production deploy command for preview branches. Provisioning
-remains controlled by runtime configuration and owner consent.
