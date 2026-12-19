@@ -145,7 +145,7 @@ class BuildHostsTests(unittest.TestCase):
         self.assertTrue((d / 'src/owner-auth.mjs').is_file())
         self.assertIn('global_fetch_strictly_public', cfg['compatibility_flags'])
         self.assertIn('STORYWEAVE_MCP_RESOURCE', cfg['vars'])
-        self.assertEqual(cfg['vars'], {'STORYWEAVE_REPO': 'acme/lighthouse-canon', 'STORYWEAVE_BRANCH': 'main', 'STORYWEAVE_CHECKPOINT_WRITES': 'disabled'})
+        self.assertEqual(cfg['vars'], {'STORYWEAVE_MCP_RESOURCE': '', 'STORYWEAVE_REPO': 'acme/lighthouse-canon', 'STORYWEAVE_BRANCH': 'main', 'STORYWEAVE_CHECKPOINT_WRITES': 'disabled'})
         self.assertTrue((d / 'src/http.mjs').is_file())
         self.assertFalse((d / 'src/stdio.mjs').exists())
         self.assertNotIn('GITHUB_TOKEN =', (d / 'wrangler.toml').read_text().replace('wrangler secret put GITHUB_TOKEN', ''), 'no secret in the config')
