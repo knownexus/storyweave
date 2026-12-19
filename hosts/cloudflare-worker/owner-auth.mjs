@@ -34,7 +34,10 @@ export async function ownerAuth(request, env) {
       const consent = await oauth.beginConsent(auth);
       consent.headers.set('Content-Type', 'text/html; charset=utf-8');
       consent.headers.set('Cache-Control', 'no-store');
-      consent.headers.set('Referrer-Policy', 'no-referrer');
+      // Native same-origin form submissions use an opaque (null) Origin under
+      // no-referrer. Send only the origin, never the authorization query string,
+      // so strict same-origin POST validation still works in browsers.
+      consent.headers.set('Referrer-Policy', 'strict-origin');
       return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Storyweave authorization</title>
 <h1>Authorize Storyweave</h1><p>Client: ${escape(details.clientName)} (name may be self-asserted)</p>
 <p>Callback: ${escape(details.redirectHost)}. This grants access to all registered stories, including writes if enabled on the Worker. ${env.STORYWEAVE_PROVISIONING === 'enabled' ? 'This client can also create and register private GitHub repositories.' : ''}</p>
@@ -52,6 +55,7 @@ export async function ownerAuth(request, env) {
     const handle = String(form.get('handle') || '');
     if (form.get('decision') === 'deny') {
       const denied = await oauth.denyConsent(request, handle);
+      denied.headers.set('Referrer-Policy', 'no-referrer');
       return new Response(null, { status: 302, headers: denied.headers });
     }
     if (form.get('decision') !== 'approve' || !await validOwnerKey(form.get('key'), env.STORYWEAVE_OWNER_KEY))
@@ -62,6 +66,7 @@ export async function ownerAuth(request, env) {
       request: approved.request, userId: 'owner', metadata: {}, scope: [SCOPE], props: { userId: 'owner', provisioning: env.STORYWEAVE_PROVISIONING === 'enabled' }
     });
     approved.headers.set('Location', redirectTo);
+    approved.headers.set('Referrer-Policy', 'no-referrer');
     return new Response(null, { status: 302, headers: approved.headers });
   } catch { return error('Authorization failed or expired. Return to ChatGPT and try again.', 400); }
 }
