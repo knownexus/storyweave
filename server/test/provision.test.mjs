@@ -7,7 +7,7 @@ import { FILES, fakeGithub } from './fake-github.mjs';
 
 const repo = 'owner/story-forest';
 const apply = { story_id: 'forest', apply: true, confirm_repo: repo };
-function fixture(t) {
+function fixture(t, postStatus = 201) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(readFileSync(new URL('../../hosts/cloudflare-worker/stories.sql', import.meta.url), 'utf8'));
@@ -32,7 +32,7 @@ function fixture(t) {
       assert.equal(url, 'https://api.github.com/repos/knownexus/storyweave/generate');
       assert.equal(init.headers.Authorization, 'Bearer fixture-create');
       posts.push(JSON.parse(init.body));
-      return Response.json(info, { status: 201 });
+      return Response.json(info, { status: postStatus });
     }
     assert.equal(init.headers.Authorization, 'Bearer fixture-read');
     if (!ready) return Response.json({}, { status: 404 });
@@ -96,4 +96,13 @@ test('manual registration requires the private template copy and never generates
   info.template_repository.full_name = 'knownexus/storyweave';
   assert.equal((await call('register_story', apply)).status, 'REGISTERED');
   assert.equal(posts.length, 0);
+});
+
+test('an ambiguous generation failure never automatically retries the POST', async t => {
+  const { call, posts } = fixture(t, 503);
+  const result = await call('create_story', apply);
+  assert.equal(result.code, 'CREATE_UNVERIFIED');
+  assert.equal(result.retryable, false);
+  assert.equal(posts.length, 1);
+  assert.deepEqual(await call('list_stories'), { stories: [] });
 });

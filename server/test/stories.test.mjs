@@ -53,3 +53,10 @@ test('capture requires matching confirmation, blocks template and writes only to
   assert.equal((await save('alpha', 'alpha')).status, 'CAPTURED');
   assert.equal(gh.puts.written.length, 1);
 });
+
+test('sync saves require destination confirmation too', async () => {
+  const gh = fakeGithub(FILES, { repo: 'o/a' });
+  const result = await call('save_sync', { story_id: 'alpha', plan_token: 'x'.repeat(40) }, gh.fetcher);
+  assert.equal(result.code, 'CONFIRM_STORY');
+  assert.equal(gh.calls.length, 0);
+});

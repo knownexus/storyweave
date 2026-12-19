@@ -84,3 +84,19 @@ test('a checkpoint on the EXAMPLE canon saves a state that passes scene_registry
   const r = spawnSync('python3', ['control/tools/scene_registry.py', '--check', '--canon', 'EXAMPLE', '--root', '.'], { cwd: dir, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
+
+test('the EXAMPLE canon syncs its open checkpoint end to end', async () => {
+  const g = fakeGithub(repoFiles());
+  const status = await call(g, 'get_sync_status');
+  assert.deepEqual(status.open_entries.map((e) => [e.id, e.targets]), [['EX-CP-20260302-001', ['03_Relationship_Map.md']]]);
+  const prep = await call(g, 'prepare_sync', {
+    title: 'Storm night',
+    entries: [{ id: 'EX-CP-20260302-001', status: 'MERGED' }],
+    edits: [{ path: '03_Relationship_Map.md', find: '| Host and stranger; no shared history |', replace: '| Host and stranger; Bram is sheltering at Grey Point |', entries: ['EX-CP-20260302-001'] }],
+  });
+  assert.equal(prep.status, 'PREPARED', JSON.stringify(prep));
+  const saved = await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'save_sync', arguments: { plan_token: prep.plan_token } } }, { env: ENV, fetcher: g.fetcher });
+  assert.equal(saved.result.structuredContent.status, 'SAVED');
+  assert.equal((await call(g, 'get_sync_status')).open_entries.length, 0);
+  assert.equal((await call(g, 'get_scene_context')).pending_ledger_entries.length, 0);
+});

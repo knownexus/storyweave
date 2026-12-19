@@ -1,8 +1,30 @@
 import { fail } from './errors.mjs';
+import { limiter, readFailure, request } from './github.mjs';
 
 const MAX_REQUESTS = 85;
 const MAX_BYTES = 12_000_000;
 const SHA = /^[a-f0-9]{40}$/;
+
+// Files at a commit never change, so their decoded text is shared across requests in one
+// isolate: keyed by credential digest, commit and path, bounded to CACHE_LIMIT bytes.
+const CACHE_LIMIT = 8_000_000;
+const caches = new WeakMap();
+function cacheFor(fetcher) {
+  let c = caches.get(fetcher);
+  if (!c) caches.set(fetcher, (c = { entries: new Map(), bytes: 0 }));
+  return c;
+}
+function remember(cache, key, source) {
+  const size = source.text.length;
+  if (size > CACHE_LIMIT) return;
+  while (cache.bytes + size > CACHE_LIMIT && cache.entries.size) {
+    const [oldest, entry] = cache.entries.entries().next().value;
+    cache.bytes -= entry.text.length;
+    cache.entries.delete(oldest);
+  }
+  cache.entries.set(key, source);
+  cache.bytes += size;
+}
 
 export async function sha256(text) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -19,28 +41,18 @@ export class Snapshot {
     this.fetcher = fetcher;
     this.sha = sha;
     this.sources = new Map();
+    this.inflight = new Map();
     this.requests = 0;
     this.bytes = 0;
+    this.limit = limiter(4);
+    this.cache = cacheFor(fetcher);
   }
 
   async api(path) {
     if (++this.requests > MAX_REQUESTS) fail('RETRIEVAL_BUDGET', 'Read budget exceeded; narrow the question.');
-    const fetcher = this.fetcher; // detach: Workers fetch rejects a foreign `this`
-    const r = await fetcher(`https://api.github.com/repos/${this.config.repo}/${path}`, {
-      method: 'GET',
-      redirect: 'manual',
-      headers: {
-        Authorization: `Bearer ${this.config.token}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'Storyweave-MCP-ReadOnly',
-      },
-    });
+    const r = await this.limit(() => request(this.config, this.fetcher, path, { userAgent: 'Storyweave-MCP-ReadOnly' }));
     if (r.status === 404) fail('SOURCE_MISSING', 'Required GitHub source is missing or inaccessible.');
-    if (!r.ok) {
-      const code = r.status === 401 ? 'GITHUB_AUTH_FAILED' : r.status === 403 || r.status === 429 ? 'GITHUB_ACCESS_OR_RATE_LIMIT' : 'GITHUB_UNAVAILABLE';
-      fail(code, `GitHub read failed (${r.status}). No cached canon substituted.`);
-    }
+    if (!r.ok) throw readFailure(r.status);
     const raw = await r.text();
     this.bytes += raw.length;
     if (this.bytes > MAX_BYTES) fail('RETRIEVAL_BUDGET', 'Response budget exceeded.');
@@ -73,14 +85,39 @@ export class Snapshot {
       fail('PATH_INVALID', 'Unsafe source path.');
     }
     if (this.sources.has(path)) return this.sources.get(path);
+    if (this.inflight.has(path)) return this.inflight.get(path);
+    const work = this.load(path);
+    this.inflight.set(path, work);
+    try {
+      return await work;
+    } finally {
+      this.inflight.delete(path);
+    }
+  }
+
+  async load(path) {
+    this.credential ??= await sha256(`${this.config.repo}\0${this.config.token}`);
+    const key = `${this.credential}\0${this.sha}\0${path}`;
+    const cached = this.cache.entries.get(key);
+    if (cached) {
+      this.sources.set(path, cached);
+      return cached;
+    }
     const r = await this.api(`contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${this.sha}`).catch((e) => {
       if (e.code === 'SOURCE_MISSING') fail('SOURCE_MISSING', `Required GitHub source is missing or inaccessible: ${path}`);
       throw e;
     });
-    if (r.type !== 'file' || r.encoding !== 'base64' || !r.content) fail('SOURCE_UNREADABLE', `Required file ${path} is empty, too large, or unreadable.`);
+    if (r.type !== 'file') fail('SOURCE_UNREADABLE', `${path} is not a file.`);
+    let content = r.encoding === 'base64' ? r.content : null;
+    if (!content && SHA.test(r.sha ?? '')) {
+      // Files over 1 MB come back without inline content; the blob API serves up to 100 MB.
+      const blob = await this.api(`git/blobs/${r.sha}`);
+      if (blob.encoding === 'base64') content = blob.content;
+    }
+    if (!content) fail('SOURCE_UNREADABLE', `Required file ${path} is empty or unreadable.`);
     let text;
     try {
-      const bytes = Uint8Array.from(atob(r.content.replace(/\s/g, '')), (c) => c.charCodeAt(0));
+      const bytes = Uint8Array.from(atob(content.replace(/\s/g, '')), (c) => c.charCodeAt(0));
       text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     } catch {
       fail('SOURCE_UNREADABLE', `Invalid encoding in ${path}.`);
@@ -88,6 +125,7 @@ export class Snapshot {
     if (!text.trim()) fail('SOURCE_EMPTY', `Empty authority: ${path}`);
     const source = { path, grounding_sha: this.sha, git_blob_sha: r.sha, sha256: await sha256(text), text };
     this.sources.set(path, source);
+    remember(this.cache, key, source);
     return source;
   }
 
@@ -105,7 +143,9 @@ export class Snapshot {
     if (this.paths) return this.paths;
     const r = await this.api(`git/trees/${this.sha}?recursive=1`);
     if (r.truncated) fail('TREE_INCOMPLETE', 'GitHub tree is truncated; routing is unresolved.');
-    this.paths = r.tree.filter((x) => x.type === 'blob').map((x) => x.path);
+    const blobs = r.tree.filter((x) => x.type === 'blob');
+    this.blobShas = new Map(blobs.map((x) => [x.path, x.sha]));
+    this.paths = blobs.map((x) => x.path);
     return this.paths;
   }
 

@@ -7,6 +7,7 @@ import { validateDraft } from './draft.mjs';
 import { getKnowledgeContext } from './knowledge.mjs';
 import { listPlotPoints, updatePlotPoints, PP_TYPES, PP_STATUSES } from './plotpoints.mjs';
 import { saveChapter } from './chapters.mjs';
+import { prepareSync, saveSync, syncStatus } from './sync.mjs';
 
 export const canon = { type: 'string', maxLength: 32, pattern: '^[A-Za-z0-9_-]+$', description: 'Registered canon ID, or omit to use the live registry primary.' };
 const pinned_sha = { type: 'string', pattern: '^[a-f0-9]{40}$', description: 'Optional commit from a previous get_scene_context; omit to ground at the latest head.' };
@@ -22,11 +23,11 @@ export const tools = [
   },
   {
     name: 'continuity_lookup',
-    description: 'Search the selected canon at the pinned commit for a name, fact or phrase. Returns cited line windows ranked by lexical match, with authority tier and provenance. A miss is not proof a fact is absent.',
+    description: 'Search the selected canon at the pinned commit for a name, fact or phrase, including other registered names of the same person or place. Uses the CI-built search index when present (every canon file and transcript), and scans files changed since it live. Returns cited line windows with authority tier and provenance; transcript hits come separately as transcript_evidence. `index` says how fresh the search was and lists anything not searched. A miss is not proof a fact is absent.',
     annotations: READ_ONLY,
     inputSchema: {
       type: 'object',
-      properties: { query: { type: 'string', minLength: 2, maxLength: 500 }, canon, pinned_sha, limit: { type: 'integer', minimum: 1, maximum: 8 } },
+      properties: { query: { type: 'string', minLength: 2, maxLength: 500 }, canon, pinned_sha, limit: { type: 'integer', minimum: 1, maximum: 8 }, scope: { type: 'string', enum: ['canon', 'transcripts', 'all'], description: 'canon: canon files only; transcripts: session transcripts only; all (default): both, returned separately.' } },
       required: ['query'],
       additionalProperties: false,
     },
@@ -34,7 +35,7 @@ export const tools = [
   },
   {
     name: 'capture_visible_tail',
-    description: 'WRITE (off unless the server sets STORYWEAVE_CHECKPOINT_WRITES=enabled). Saves the exact visible chat tail as one new immutable CAP-* file on the canonical branch, after the owner asks for a transcript save or has opted in to automatic capture. Dry run by default: pass apply: true to commit. Never paraphrase: send the visible messages verbatim. Messages already captured are dropped by proven overlap.',
+    description: 'WRITE (off unless the server sets STORYWEAVE_CHECKPOINT_WRITES=enabled). Saves the exact visible chat tail as one new immutable CAP-* file on the canonical branch, after the owner asks for a transcript save or has opted in to automatic capture. Dry run by default: pass apply: true to commit. Never paraphrase: send the visible messages verbatim. Messages already captured are dropped by proven overlap; a repeated request_id returns ALREADY_CAPTURED.',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
@@ -45,12 +46,89 @@ export const tools = [
           items: { type: 'object', properties: { role: { type: 'string', enum: ['user', 'assistant'] }, text: { type: 'string', minLength: 1, maxLength: 500000 } }, required: ['role', 'text'], additionalProperties: false },
         },
         scene: { type: 'string', maxLength: 80, description: 'A few words naming the scene, for the commit title.' },
+        request_id: { type: 'string', pattern: '^[A-Za-z0-9._:-]{8,64}$', description: 'Optional. A fresh ID per save attempt (e.g. a timestamp); reuse it when retrying after an unknown outcome, so a capture that already landed is reported as ALREADY_CAPTURED instead of saved twice.' },
         apply: { type: 'boolean', description: 'false (default): plan only. true: commit the capture.' },
       },
       required: ['visible_tail'],
       additionalProperties: false,
     },
     run: captureVisibleTail,
+  },
+  {
+    name: 'get_sync_status',
+    description: 'READ-ONLY. What is waiting to reach long-term canon: open (PENDING/PARTIAL) ledger entries oldest first with age and targets, captures after the saved endpoint, transcript packages awaiting semantic indexing, and search-index freshness. attention is true past the thresholds (default 5 open entries or 10 captures).',
+    annotations: READ_ONLY,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canon, pinned_sha,
+        pending_threshold: { type: 'integer', minimum: 1, maximum: 1000 },
+        capture_threshold: { type: 'integer', minimum: 1, maximum: 1000 },
+      },
+      additionalProperties: false,
+    },
+    run: syncStatus,
+  },
+  {
+    name: 'prepare_sync',
+    description: 'READ-ONLY preparation of a sync (writes must be enabled on the server), only when the owner asked to sync. Takes whole open ledger entries, oldest first, and exact find/replace edits to long-term authority files (numbered canon files other than 00/11, and character_sheets/), each edit naming the entries it carries out. Checks that every target of a MERGED entry is edited or confirmed already_present, relabels the entries MERGED or PARTIAL, appends the sync record and sets the state\'s sync lines. Returns a review and a signed plan_token; nothing is written.',
+    annotations: READ_ONLY,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canon,
+        title: { type: 'string', minLength: 1, maxLength: 120, description: 'A few words summarising the sync, for the ledger and commit title.' },
+        entries: {
+          type: 'array', minItems: 1, maxItems: 50,
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', pattern: '^[A-Za-z0-9_.-]{3,80}$', description: 'A ledger entry ID (the first word of its heading).' },
+              status: { type: 'string', enum: ['MERGED', 'PARTIAL'] },
+              remaining: { type: 'string', maxLength: 500, description: 'Required for PARTIAL: the deltas of this entry still unmerged.' },
+              already_present: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 200 }, description: 'Targets re-read and found to hold the fact already.' },
+            },
+            required: ['id', 'status'],
+            additionalProperties: false,
+          },
+        },
+        edits: {
+          type: 'array', maxItems: 80,
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string', minLength: 1, maxLength: 200, description: 'Canon-relative (03_Relationship_Map.md, character_sheets/ada.md) or repository path.' },
+              find: { type: 'string', maxLength: 20000, description: 'Exact text occurring once in the file. Omit with create.' },
+              replace: { type: 'string', maxLength: 60000 },
+              create: { type: 'boolean', description: 'true: add a new file whose whole text is replace.' },
+              entries: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'string' }, description: 'The entry IDs this edit carries out.' },
+            },
+            required: ['path', 'replace', 'entries'],
+            additionalProperties: false,
+          },
+        },
+        state_edits: {
+          type: 'array', maxItems: 30,
+          items: { type: 'object', properties: { find: { type: 'string', minLength: 1, maxLength: 20000 }, replace: { type: 'string', maxLength: 20000 } }, required: ['find', 'replace'], additionalProperties: false },
+          description: 'Optional state changes (scene, time). The sync lines are set by the server.',
+        },
+      },
+      required: ['title', 'entries', 'edits'],
+      additionalProperties: false,
+    },
+    run: prepareSync,
+  },
+  {
+    name: 'save_sync',
+    description: 'WRITE: commit a reviewed prepare_sync plan, only when the owner explicitly asked to sync. One atomic commit of every target, the ledger and the state, non-force, then every file is re-read. Report success only for status SAVED with verified: true.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: { plan_token: { type: 'string', minLength: 20, maxLength: 1000000, description: 'The unchanged plan_token from prepare_sync. Do not show it to the user.' } },
+      required: ['plan_token'],
+      additionalProperties: false,
+    },
+    run: saveSync,
   },
   {
     name: 'prepare_checkpoint',
@@ -147,6 +225,7 @@ export const tools = [
         size_threshold_kb: { type: 'integer', minimum: 1, maximum: 100, description: 'Default 20 (1 KB = 1,000 bytes).' },
         retry_blocked: { type: 'boolean', description: 'true after a failed or unverified capture: counts are returned but no write is attempted.' },
         scene: { type: 'string', maxLength: 80 },
+        request_id: { type: 'string', pattern: '^[A-Za-z0-9._:-]{8,64}$', description: 'Optional. A fresh ID per save attempt (e.g. a timestamp); reuse it when retrying after an unknown outcome, so a capture that already landed is reported as ALREADY_CAPTURED instead of saved twice.' },
       },
       required: ['visible_tail', 'enabled', 'active_rp'],
       additionalProperties: false,

@@ -42,11 +42,31 @@ export async function handleRpc(rpc, { env = {}, fetcher = fetch } = {}) {
         const config = tool.catalogTool ? env : await storyConfig(env, args.story_id, fetcher);
         return ok(id, text(await tool.run(config, fetcher, args)));
       } catch (e) {
-        if (e instanceof StoryError) return ok(id, text({ status: 'ERROR', code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) }, true));
-        return ok(id, text({ status: 'ERROR', code: 'INTERNAL', message: 'Unexpected server error.' }, true));
+        return ok(id, text(errorResult(tool.name, e), true));
       }
     }
     default:
       return isNotification ? null : err(id, -32601, 'Method not found.');
   }
+}
+
+/**
+ * The tool-error payload. `retryable: true` means the same call may be sent once more as-is;
+ * anything else needs the cause fixed first. Every failure is logged with a short request_id
+ * the owner can quote; logs carry codes and stack frames, never canon text, drafts or tokens.
+ */
+export function errorResult(toolName, e) {
+  const request_id = crypto.randomUUID().slice(0, 8);
+  if (e instanceof StoryError) {
+    console.error(JSON.stringify({ request_id, tool: toolName, code: e.code, retryable: e.retryable === true }));
+    return {
+      status: 'ERROR', code: e.code, message: e.message, retryable: e.retryable === true,
+      ...(e.retry_after_s !== undefined ? { retry_after_s: e.retry_after_s } : {}),
+      ...(e.details ? { details: e.details } : {}),
+      request_id,
+    };
+  }
+  const frames = String(e?.stack ?? '').split('\n').slice(1, 6).map((l) => l.trim());
+  console.error(JSON.stringify({ request_id, tool: toolName, code: 'INTERNAL', error: e?.name ?? typeof e, frames }));
+  return { status: 'ERROR', code: 'INTERNAL', message: `Unexpected server error (request ${request_id}).`, retryable: false, request_id };
 }

@@ -51,10 +51,10 @@ class BuildHostsTests(unittest.TestCase):
         skill = (plugin / 'skills/storyweave/SKILL.md').read_text()
         self.assertTrue(skill.startswith('---\nname: storyweave\ndescription: '))
         self.assertIn('"The Lighthouse Keeper"', skill)
-        for guide in ('bounded-turn', 'recovery', 'capture', 'auto-transcript', 'checkpoint-save', 'knowledge-boundaries', 'lore-authoring', 'source-adaptation'):
+        for guide in ('bounded-turn', 'recovery', 'capture', 'auto-transcript', 'checkpoint-save', 'knowledge-boundaries', 'lore-authoring', 'source-adaptation', 'sync'):
             self.assertTrue((plugin / f'skills/storyweave/{guide}.md').is_file(), guide)
             self.assertIn(f'({guide}.md)', skill)  # every guide is linked from the entry point
-        for cmd in ('start', 'lookup', 'transcript', 'checkpoint', 'adapt', 'plot', 'chapter'):
+        for cmd in ('start', 'lookup', 'transcript', 'checkpoint', 'sync', 'adapt', 'plot', 'chapter'):
             text = (plugin / f'commands/{cmd}.md').read_text()
             self.assertTrue(text.startswith('---\ndescription: '), cmd)
         self.assertTrue((plugin / 'server/src/stdio.mjs').is_file())
@@ -80,7 +80,7 @@ class BuildHostsTests(unittest.TestCase):
         mentioned = set(re.findall(r'`([a-z]+_[a-z_]+)`', text)) & {
             'get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'validate_draft', 'get_knowledge_context',
             'advance_transcript', 'prepare_checkpoint', 'save_checkpoint', 'prepare_handoff', 'render_character',
-            'list_plot_points', 'update_plot_points', 'save_chapter'}
+            'list_plot_points', 'update_plot_points', 'save_chapter', 'get_sync_status', 'prepare_sync', 'save_sync'}
         self.assertEqual(mentioned - server_tools, set(), 'the skill names a tool the server does not provide')
 
     def test_guided_guides_ship_and_links_resolve(self):
@@ -174,6 +174,20 @@ class BuildHostsTests(unittest.TestCase):
         for module in ('stories', 'actions', 'owner-auth', 'worker'):
             self.assertTrue((worker / 'src' / (module + '.mjs')).is_file())
 
+    @unittest.skipUnless(HAVE_NODE, 'node not installed')
+    def test_worker_entry_runs_without_node_apis(self):
+        self.build('--host', 'cloudflare-worker')
+        script = (
+            "import(process.argv[1]).then(async ({handleMcp,handleStatus}) => {"
+            "const call = (path, init) => (path === '/mcp' ? handleMcp : handleStatus)(new Request('https://w.example' + path, init), {});"
+            "const list = await (await call('/mcp', {method: 'POST', body: JSON.stringify({jsonrpc: '2.0', id: 1, method: 'tools/list'})})).json();"
+            "const status = await (await call('/status')).json();"
+            "console.log(JSON.stringify({tools: list.result.tools.length, status: status.github}));})"
+        )
+        r = subprocess.run([shutil.which('node'), '-e', script, str(self.out / 'worker/src/http.mjs')], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), {'tools': 14, 'status': 'unavailable'})
+
     def test_unfilled_story_warns_but_builds(self):
         shutil.copy(ROOT / 'story.yaml', self.tmp / 'story.yaml')
         r = self.build()
@@ -199,7 +213,7 @@ class BuildHostsTests(unittest.TestCase):
         ]
         r = subprocess.run([shutil.which('node'), str(server)], input='\n'.join(json.dumps(m) for m in msgs) + '\n', capture_output=True, text=True, env={'PATH': '/usr/bin:/bin:/usr/local/bin'}, timeout=30)
         replies = [json.loads(line) for line in r.stdout.splitlines()]
-        self.assertEqual([t['name'] for t in replies[0]['result']['tools']], ['get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'prepare_checkpoint', 'save_checkpoint', 'get_knowledge_context', 'validate_draft', 'advance_transcript', 'list_plot_points', 'update_plot_points', 'save_chapter'])
+        self.assertEqual([t['name'] for t in replies[0]['result']['tools']], ['get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'get_sync_status', 'prepare_sync', 'save_sync', 'prepare_checkpoint', 'save_checkpoint', 'get_knowledge_context', 'validate_draft', 'advance_transcript', 'list_plot_points', 'update_plot_points', 'save_chapter'])
         self.assertEqual(replies[1]['result']['structuredContent']['code'], 'CONFIG_REPO')
 
 

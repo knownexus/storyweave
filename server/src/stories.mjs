@@ -2,7 +2,6 @@ import { fail } from './errors.mjs';
 import { loadConfig } from './config.mjs';
 import { sceneContext } from './scene.mjs';
 import { canon, tools } from './tools.mjs';
-
 import { storyId, registrations, registeredConfig, provisioningTools } from './provision.mjs';
 
 async function catalog(env) {
@@ -44,8 +43,8 @@ const navigation = ['open_story', 'switch_story', 'get_story_status'].map(name =
   async run(config, fetcher, args) {
     const result = await sceneContext(config, fetcher, args);
     if (name !== 'get_story_status') return result;
-    const { status, canon, mode, grounding_sha, scene, current_chapter, pending_ledger_entries } = result;
-    return { status, canon, mode, grounding_sha, scene, current_chapter, pending: pending_ledger_entries.length };
+    const { status, canon, mode, grounding_sha, scene, current_chapter, pending_ledger_entries, backlog } = result;
+    return { status, canon, mode, grounding_sha, scene, current_chapter, backlog, pending: pending_ledger_entries.length };
   },
 }));
 
@@ -61,8 +60,11 @@ const scoped = [...navigation, ...tools].map(tool => {
       } : {}) },
     },
     async run(config, fetcher, { story_id, confirm_story, ...args }) {
-      if (write && (args.apply || tool.name === 'save_checkpoint' || tool.name === 'advance_transcript' && args.enabled)
-          && confirm_story !== story_id) fail('CONFIRM_STORY', 'Confirm the destination story before saving.');
+      const preview = Object.hasOwn(schema.properties, 'apply') && !args.apply;
+      const paused = tool.name === 'advance_transcript' && !args.enabled;
+      if (write && !preview && !paused && confirm_story !== story_id) {
+        fail('CONFIRM_STORY', 'Confirm the destination story before saving.');
+      }
       return { ...await tool.run(config, fetcher, args), story_id };
     },
   };

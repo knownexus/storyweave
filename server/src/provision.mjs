@@ -1,3 +1,4 @@
+import { request } from './github.mjs';
 import { fail } from './errors.mjs';
 import { loadConfig } from './config.mjs';
 import { sceneContext } from './scene.mjs';
@@ -17,12 +18,8 @@ async function github(fetcher, path, token, body) {
   if (!token) fail('GITHUB_NOT_CONFIGURED', 'Configure the required GitHub credential.');
   let response;
   try {
-    response = await fetcher('https://api.github.com/repos/' + path, {
-      method: body ? 'POST' : 'GET', redirect: 'manual',
-      headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
-        'User-Agent': 'Storyweave', 'Content-Type': 'application/json' },
-      body: body && JSON.stringify(body),
-    });
+    response = await request({ token }, fetcher, 'https://api.github.com/repos/' + path,
+      body ? { method: 'POST', body, retry: false } : {});
     if (response.status === (body ? 201 : 200)) return await response.json();
   } catch { /* Do not include upstream errors, tokens or response bodies. */ }
   if (body) fail('CREATE_UNVERIFIED', 'Check GitHub before retrying. If the private repository exists, use register_story.', { http_status: response?.status });
