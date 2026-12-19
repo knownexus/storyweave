@@ -1,0 +1,40 @@
+import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
+import { handleMcp } from './http.mjs';
+import { callback, configured, ownerAuth, SCOPE } from './owner-auth.mjs';
+
+// Never infer the canonical public issuer from an untrusted Host or forwarded header.
+export default {
+  async fetch(request, env, ctx) {
+    let resource;
+    try { resource = new URL(env.STORYWEAVE_MCP_RESOURCE); } catch {
+      return new Response('OAuth resource is not configured', { status: 503 });
+    }
+    if (resource.protocol !== 'https:' || resource.pathname !== '/mcp' || resource.search || resource.hash ||
+        resource.username || resource.password || resource.origin !== new URL(request.url).origin ||
+        !configured(env) || !env.OAUTH_KV) {
+      return new Response('OAuth configuration unavailable', { status: 503 });
+    }
+    const provider = new OAuthProvider({
+      apiRoute: '/mcp',
+      apiHandler: { fetch: (req, bindings, context) => {
+        if (context.props?.userId !== 'owner') return new Response('Access denied', { status: 403 });
+        return handleMcp(req, bindings);
+      }},
+      defaultHandler: { fetch: ownerAuth },
+      authorizeEndpoint: '/authorize',
+      tokenEndpoint: '/oauth/token',
+      clientRegistrationEndpoint: '/oauth/register',
+      resourceMetadata: { resource: resource.href, authorization_servers: [resource.origin], resource_name: 'Storyweave' },
+      scopesSupported: [SCOPE],
+      requiredScopes: [SCOPE],
+      clientIdMetadataDocumentEnabled: true,
+      clientRegistrationCallback: ({ clientMetadata }) => {
+        if (!Array.isArray(clientMetadata.redirect_uris) || !clientMetadata.redirect_uris.length ||
+            clientMetadata.redirect_uris.some(uri => uri !== callback(env))) {
+          return { code: 'invalid_redirect_uri', description: 'Register the configured ChatGPT callback only.' };
+        }
+      },
+    });
+    return provider.fetch(request, env, ctx);
+  }
+};

@@ -140,7 +140,11 @@ class BuildHostsTests(unittest.TestCase):
         d = self.out / 'worker'
         cfg = tomllib.loads((d / 'wrangler.toml').read_text())
         self.assertEqual(cfg['name'], 'lighthouse-mcp')
-        self.assertEqual(cfg['main'], 'src/http.mjs')
+        self.assertEqual(cfg['main'], 'src/worker.mjs')
+        self.assertTrue((d / 'src/worker.mjs').is_file())
+        self.assertTrue((d / 'src/owner-auth.mjs').is_file())
+        self.assertIn('global_fetch_strictly_public', cfg['compatibility_flags'])
+        self.assertIn('STORYWEAVE_MCP_RESOURCE', cfg['vars'])
         self.assertEqual(cfg['vars'], {'STORYWEAVE_REPO': 'acme/lighthouse-canon', 'STORYWEAVE_BRANCH': 'main', 'STORYWEAVE_CHECKPOINT_WRITES': 'disabled'})
         self.assertTrue((d / 'src/http.mjs').is_file())
         self.assertFalse((d / 'src/stdio.mjs').exists())

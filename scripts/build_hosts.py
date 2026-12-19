@@ -162,11 +162,15 @@ def build_worker(root: Path, out: Path, values: dict) -> Path:
         repo_line = json.dumps(values["REPO_OR_TODO"])
     toml = (
         f'name = {json.dumps(values["_worker_name"])}\n'
-        'main = "src/http.mjs"\n'
+        'main = "src/worker.mjs"\n'
+        'compatibility_flags = ["global_fetch_strictly_public"]\n'
         f'compatibility_date = {json.dumps(values["_compat_date"])}\n\n'
         '# Secrets (never put these here): wrangler secret put GITHUB_TOKEN\n'
         '# (optionally also GITHUB_WRITE_TOKEN, and STORYWEAVE_PLAN_SECRET to sign checkpoint plans)\n'
+        '# Create a dedicated KV namespace and bind it as OAUTH_KV before deployment.\n'
+        '# [[kv_namespaces]]\n# binding = "OAUTH_KV"\n# id = "<namespace id>"\n\n'
         '[vars]\n'
+        'STORYWEAVE_MCP_RESOURCE = "" # canonical https://<worker>.workers.dev/mcp\n'
         f'STORYWEAVE_REPO = {repo_line}\n'
         f'STORYWEAVE_BRANCH = {json.dumps(values["_branch"])}\n'
         '# Writes are off. Set to "enabled" only to allow capture_visible_tail.\n'
@@ -174,7 +178,15 @@ def build_worker(root: Path, out: Path, values: dict) -> Path:
     )
     (dest / "wrangler.toml").write_text(toml, encoding="utf-8")
     shutil.copytree(root / "server/src", dest / "src", ignore=shutil.ignore_patterns("stdio.mjs"))
-    shutil.copyfile(root / "server/package.json", dest / "package.json")
+    pkg = json.loads((root / "server/package.json").read_text(encoding="utf-8"))
+    pkg["dependencies"] = {**pkg.get("dependencies", {}), "@cloudflare/workers-oauth-provider": "1.5.0"}
+    pkg["devDependencies"] = {"miniflare": "4.20260730.0", "esbuild": "0.28.2"}
+    pkg["scripts"]["test:oauth"] = "node --test src/owner-auth.test.mjs && node oauth-integration.mjs"
+    (dest / "package.json").write_text(json.dumps(pkg, indent=2) + "\n", encoding="utf-8")
+    shutil.copyfile(root / "hosts/cloudflare-worker/oauth-integration.mjs", dest / "oauth-integration.mjs")
+    shutil.copyfile(root / "hosts/cloudflare-worker/owner-auth.test.mjs", dest / "src/owner-auth.test.mjs")
+    for name in ("worker.mjs", "owner-auth.mjs"):
+        shutil.copyfile(root / "hosts/cloudflare-worker" / name, dest / "src" / name)
     (dest / "README.md").write_text(render((root / "hosts/cloudflare-worker/README.md").read_text(encoding="utf-8"), values), encoding="utf-8")
     check_no_placeholders(dest)
     return dest
