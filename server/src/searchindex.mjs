@@ -143,12 +143,14 @@ export function queryTerms(query, aliases = []) {
  * @returns an object: hits (chunk, file, path, kind, score, start_line, next_start), terms, ignored, missing.
  *   next_start is the first line of the next chunk in the same file (null at end of file).
  */
-export async function rank(index, query, { accept = () => true, limit = 20, perFile = 2 } = {}) {
+export async function rank(index, query, { accept = () => true, limit = 20, perFile = 2, maxTerms = 12 } = {}) {
   const m = index.manifest;
   const terms = queryTerms(query, m.aliases);
   const common = new Set(m.common);
   const ignored = [...terms.keys()].filter((w) => common.has(w));
   for (const w of ignored) terms.delete(w);
+  // Each word costs one bucket read: a long question keeps its own first words, then alias words.
+  for (const w of [...terms.keys()].slice(maxTerms)) terms.delete(w);
   const total = m.starts.length;
   const loaded = new Map();
   await Promise.all([...new Set([...terms.keys()].map((w) => bucketOf(w, m.buckets)))].map(async (n) => loaded.set(n, await index.bucket(n))));
