@@ -23,7 +23,9 @@ export default {
         if (context.props?.userId !== 'owner') return new Response('Access denied', { status: 403 });
         if (pathname === '/mcp/status') return handleStatus(req, bindings);
         if (pathname !== '/mcp') return new Response('Not found', { status: 404 });
-        return handleMcp(req, bindings);
+        // A grant issued before provisioning was enabled cannot acquire new tools silently.
+        const authorized = context.props.provisioning === true ? bindings : { ...bindings, STORYWEAVE_PROVISIONING: 'disabled' };
+        return handleMcp(req, authorized);
       }},
       defaultHandler: { fetch: ownerAuth },
       authorizeEndpoint: '/authorize',

@@ -8,6 +8,10 @@ Status: framework tooling ported (transcripts, scene registry, startup check, ca
 
 ## Start a story and keep it updated
 
+For a personal MCP server, [enable private story creation and registration](hosts/cloudflare-worker/README.md#private-story-repositories).
+Preview a new story with `create_story`, confirm the destination, then use
+`list_stories` and `open_story` to verify it.
+
 Choose **Use this template → Create a new repository** on GitHub. Choose **Private**
 for personal stories. Follow the [story setup guide](docs/POPULATING.md), then
 [enable framework update pull requests](docs/UPDATES.md). Each story tracks

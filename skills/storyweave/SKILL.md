@@ -17,6 +17,18 @@ Before committing changes, show the destination story and proposed change.
 Only send `confirm_story` equal to the selected ID after explicit owner approval.
 Automatic capture needs separate consent for each story and session.
 
+## Creating and registering private stories
+
+When asked to create a story and `create_story` is available, preview with a
+lowercase story_id and no apply flag. Show the exact private GitHub destination
+and template. Get explicit owner approval before repeating with `apply: true`
+and `confirm_repo` copied from the preview. For an existing private template
+copy use `register_story` with the same preview and approval steps. Never
+request tokens in chat. If creation is uncertain, check GitHub first. If the
+repository is pending, retry registration only. Verify with `list_stories`
+and `open_story` before reporting success. The new story starts with blank
+template content. Ask for the premise and mode before drafting.
+
 ## Mode
 
 A story is either **roleplay** (the owner plays a character, you play the world) or **guided** (the owner directs, you write the story as prose). Read `mode` from `get_scene_context`; the owner's `[[mode guided]]` or `[[mode roleplay]]` overrides it for this session only (persisting it is an edit to `story.yaml`).

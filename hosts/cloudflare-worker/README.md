@@ -61,3 +61,74 @@ STORYWEAVE_OWNER_KEY for Actions alone.
 > choices to me. In guided mode follow the chapter plan. Flag uncertainty.
 > Drafts are unsaved. Never claim to have written to GitHub.
 
+
+## Private story repositories
+
+The Worker supports a single repository when STORYWEAVE_STORIES is absent.
+Set it to a JSON object for multiple stories. For example,
+`STORYWEAVE_STORIES = '{"existing":"owner/existing-story"}'`. Use an empty
+object when starting fresh. Preserve this setting on every deployment. Static
+entries may use arbitrary repository names and must never overlap D1 entries.
+
+For durable registration, run these commands in the **generated Worker folder**
+after building from the reviewed commit. Use a private deployment config and
+retain the existing OAuth KV namespace. Reuse the same D1 database on upgrades.
+
+1. Run `npx wrangler d1 create storyweave-stories` once.
+2. Add the following to wrangler.toml, merging the variables into the existing
+   [vars] section. Substitute your owner and the returned database ID.
+
+```toml
+[vars]
+STORYWEAVE_OWNER = "your-github-login"
+STORYWEAVE_STORIES = '{}'
+STORYWEAVE_BRANCH = "main"
+STORYWEAVE_PROVISIONING = "enabled"
+STORYWEAVE_CHECKPOINT_WRITES = "disabled"
+
+[[d1_databases]]
+binding = "STORYWEAVE_DB"
+database_name = "storyweave-stories"
+database_id = "<database ID>"
+```
+
+3. Run `npx wrangler d1 execute storyweave-stories --remote --file stories.sql`.
+   The table holds IDs, repository names, GitHub numeric IDs and activation
+   state. No tokens or story text are stored there.
+4. Configure Worker secrets via `npx wrangler secret put GITHUB_TOKEN` for
+   reading story contents and `npx wrangler secret put STORYWEAVE_CREATE_TOKEN`
+   for GitHub's [generate endpoint](https://docs.github.com/en/rest/repos/repos#create-a-repository-using-a-template).
+   Use a dedicated credential authorized to create private repositories in
+   the selected account and read the public template. Repository administration
+   is powerful. Limit it to the intended owner and keep it separate from
+   read and checkpoint credentials. With selected-repository read tokens,
+   grant access to each new repository before retrying registration.
+5. Run `npm run test:oauth` with local fixtures before deploying. Provisioning
+   is independent of checkpoint writes. Turning provisioning off keeps D1
+   stories readable and hides creation and registration. All authorized
+   clients, including holders of the optional Actions key, can read all
+   registered stories. Actions cannot provision or save.
+6. After deployment, reconnect MCP and approve the owner consent screen.
+   Older grants lack provisioning privileges. The Worker accepts the earlier
+   STORYWEAVE_ORIGIN and STORYWEAVE_CALLBACK settings as fallbacks for
+   STORYWEAVE_MCP_RESOURCE and STORYWEAVE_OAUTH_CALLBACK. Refresh discovery
+   for the new /oauth/register and /oauth/token endpoints.
+
+### Example session
+
+Call `create_story` with `{"story_id":"forest"}`. Show the owner the returned
+destination. Only after approval, repeat with
+`{"story_id":"forest","apply":true,"confirm_repo":"your-github-login/story-forest"}`.
+GitHub generates a private copy of the default branch of knownexus/storyweave.
+The Worker verifies the private repository identity and reads its primary
+scene before activating it. Configuration and canon files start as template
+defaults. Follow the story setup guide in the new repository.
+
+Check `list_stories`, then call `open_story` with `{"story_id":"forest"}`.
+A pending ID means creation succeeded but registration needs attention.
+Wait for GitHub to populate the branch, check read access and call
+`register_story` with the same preview and approval steps. For an uncertain
+POST, inspect GitHub before retrying. Manual registration requires the same
+owner/story-ID naming pattern and GitHub template provenance. A public,
+renamed or replaced repository will fail identity checks. No tool deletes,
+overwrites or changes the visibility of a repository.

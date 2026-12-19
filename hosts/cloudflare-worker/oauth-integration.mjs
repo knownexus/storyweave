@@ -27,6 +27,7 @@ const mf = new Miniflare({ workers: [{
     assert.equal(request.headers.get('Authorization'), 'Bearer read-fixture');
     if (request.url === root + repo) return Response.json(info);
     if (request.url === root + repo + '/commits/main') return Response.json({ sha: 'a'.repeat(40) });
+    if (request.url.startsWith(root + repo + '/git/trees/')) return Response.json({ tree: [], truncated: false });
     if (request.url.startsWith(root + repo + '/contents/')) {
       const path = decodeURIComponent(new URL(request.url).pathname);
       const text = path.endsWith('/branch_registry.yaml') ? 'primary: MAIN\nbranches:\n  MAIN:\n    path: canons/MAIN\n    prefix: MN\n' : 'fixture';

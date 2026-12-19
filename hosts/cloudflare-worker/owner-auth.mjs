@@ -37,7 +37,7 @@ export async function ownerAuth(request, env) {
       consent.headers.set('Referrer-Policy', 'no-referrer');
       return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Storyweave authorization</title>
 <h1>Authorize Storyweave</h1><p>Client: ${escape(details.clientName)} (name may be self-asserted)</p>
-<p>Callback: ${escape(details.redirectHost)}. This grants access to your private story, including writes if enabled on the Worker.</p>
+<p>Callback: ${escape(details.redirectHost)}. This grants access to all registered stories, including writes if enabled on the Worker. ${env.STORYWEAVE_PROVISIONING === 'enabled' ? 'This client can also create and register private GitHub repositories.' : ''}</p>
 <form method="post" action="/authorize"><input type="hidden" name="handle" value="${escape(consent.handle)}">
 <label>Owner access key <input name="key" type="password" autocomplete="off" required></label>
 <button name="decision" value="approve">Authorize</button><button name="decision" value="deny" formnovalidate>Deny</button></form></html>`, { headers: consent.headers });
@@ -59,7 +59,7 @@ export async function ownerAuth(request, env) {
     const approved = await oauth.approveConsent(request, handle, { scope: [SCOPE] });
     if (!allowedRequest(approved.request, env)) return error('Unsupported callback or PKCE request.', 400);
     const { redirectTo } = await oauth.completeAuthorization({
-      request: approved.request, userId: 'owner', metadata: {}, scope: [SCOPE], props: { userId: 'owner' }
+      request: approved.request, userId: 'owner', metadata: {}, scope: [SCOPE], props: { userId: 'owner', provisioning: env.STORYWEAVE_PROVISIONING === 'enabled' }
     });
     approved.headers.set('Location', redirectTo);
     return new Response(null, { status: 302, headers: approved.headers });
