@@ -1,6 +1,6 @@
 # Checkpoint saving
 
-A checkpoint records where the scene stands: it updates the canon's `00_CURRENT_STATE.md` (checkpoint ID, saved endpoint, location, time, who is present) and appends one **PENDING** entry to `11_LIVE_SESSION_LEDGER.md`. It does not promote anything into canon files; that is the repository's own sync procedure.
+A checkpoint records where the scene stands: it updates the canon's `00_CURRENT_STATE.md` (checkpoint ID, saved endpoint, location, time, who is present) and appends one **PENDING** entry to `11_LIVE_SESSION_LEDGER.md`. It does not promote anything into canon files; that is a [sync](sync.md), a separate step on the owner's request.
 
 ## When
 
