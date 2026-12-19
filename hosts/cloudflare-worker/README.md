@@ -132,3 +132,16 @@ POST, inspect GitHub before retrying. Manual registration requires the same
 owner/story-ID naming pattern and GitHub template provenance. A public,
 renamed or replaced repository will fail identity checks. No tool deletes,
 overwrites or changes the visibility of a repository.
+
+## Cloudflare Workers Builds
+
+For a connected Git repository, the repository-root build command is
+`bash scripts/deploy_cloudflare_worker.sh build`. It assembles the Worker,
+installs its dependencies, and runs the OAuth integration tests before deploying.
+Set the production deploy command to
+`bash scripts/deploy_cloudflare_worker.sh deploy <oauth-kv-id> <story-db-id>`,
+substituting the existing binding IDs in the Cloudflare dashboard only. The
+helper generates a private, ephemeral deployment configuration with CIMD's
+required compatibility flag and preserves existing runtime variables and secrets.
+Do not use the production deploy command for preview branches. Provisioning
+remains controlled by runtime configuration and owner consent.
