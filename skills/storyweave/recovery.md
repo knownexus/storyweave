@@ -19,8 +19,8 @@ Read this when `get_scene_context` or another call did not complete, when the ow
 | `CANON_UNKNOWN` | Not a registered canon | Use one of `details.registered`. |
 | `SHA_NOT_ON_BRANCH` | Pin is not on the branch | Drop `pinned_sha` and re-ground. |
 | `WRITES_DISABLED` | The server has writes off | Say so; the owner enables `STORYWEAVE_CHECKPOINT_WRITES`. |
-| `CHECKPOINT_CONFLICT` | State, ledger or branch changed after prepare | Nothing was written. Re-read, then prepare again. |
-| `COMMIT_CONFLICT` | The branch moved before a guided-mode save (`save_chapter`, `update_plot_points`) could land | Nothing was written. Re-ground, then dry-run again. |
+| `CHECKPOINT_CONFLICT` | State, ledger, a newer capture or the registry changed after prepare (`details.changed_paths` names them) | Nothing was written. Re-read, then prepare again. Commits to other files (transcript imports, index builds) never cause this: the server saves over them. With `retryable: true` the branch was just busy: retry once. |
+| `COMMIT_CONFLICT` | A file a guided-mode save (`save_chapter`, `update_plot_points`) depends on changed first (`details.changed_paths`) | Nothing was written. Re-ground, then dry-run again. With `retryable: true`, retry once. |
 | `COMMIT_UNVERIFIED` | A commit landed (`details.commit_sha`) but did not re-read as sent | Do not report success. Re-ground, check the files and tell the owner. |
 | `CONFIG_INVALID` | `story.yaml` is invalid (bad `mode` or `guided` field) | Nothing was written. Report the message; the owner fixes `story.yaml`, then re-ground and dry-run again. |
 | `SCENE_UNRESOLVED` | A Location or Present name is not in the registry (or is ambiguous) | Use a registry name/alias; otherwise ask the owner to add it. |

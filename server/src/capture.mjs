@@ -8,7 +8,9 @@ const ROLE = /^### (USER|ASSISTANT)[ \t]*\r?$/gm;
 const SCHEMA = 'storyweave-live-capture/v2';
 const CAPTURE_ID = /^CAP-([A-Z0-9_]+)-(\d{8})-(\d{6})$/;
 const RECENT_WINDOW = 64;
-const FILES_BACK = 4; // newest captures read to find proven overlap (bounds GitHub reads)
+const FILES_MAX = 12; // newest captures read until RECENT_WINDOW messages are known (bounds GitHub reads)
+const BATCH = 4;
+const REQUEST_ID = /^[A-Za-z0-9._:-]{8,64}$/;
 const MAX_MESSAGES = 200;
 const encode = (s) => new TextEncoder().encode(s);
 
@@ -62,17 +64,18 @@ export function parseCapture(text, canonId, prefix, path) {
   if (field('schema') !== SCHEMA && field('schema') !== 'storyweave-live-capture/v1') fail('CAPTURE_INVALID', `${path} has an unsupported capture schema.`);
   if (field('canon') !== canonId) fail('CAPTURE_INVALID', `${path} canon does not match ${canonId}.`);
   if (!m || m[1] !== prefix || path.split('/').pop() !== `${id}.md`) fail('CAPTURE_INVALID', `${path} has an invalid capture ID.`);
-  return { id, sequence: Number(m[3]), messages: splitMessages(text.slice(first)) };
+  return { id, path, sequence: Number(m[3]), request_id: field('request_id'), messages: splitMessages(text.slice(first)) };
 }
 
 export function captureId(prefix, date, sequence) {
   return `CAP-${prefix}-${date.toISOString().slice(0, 10).replaceAll('-', '')}-${String(sequence).padStart(6, '0')}`;
 }
 
-export function renderCapture({ canon, id, capturedAt, messages }) {
+export function renderCapture({ canon, id, capturedAt, messages, requestId }) {
   return (
     '# Storyweave Live Transcript Capture\n\n' +
     `schema: ${SCHEMA}\ncanon: ${canon}\ncapture_id: ${id}\ncaptured_at: ${capturedAt}\n` +
+    (requestId ? `request_id: ${requestId}\n` : '') +
     'source: exact-visible-chat-tail\n\n## Exact visible messages\n\n' +
     renderMessages(messages)
   );
@@ -121,6 +124,25 @@ async function findLanded(config, fetcher, encoded, path, text) {
   return { exists: false, commit_sha: commit, blob_sha: file.sha };
 }
 
+/**
+ * The newest captures, oldest first: read back in small batches until RECENT_WINDOW messages are
+ * known or FILES_MAX files were read, so a run of short captures cannot hide an older overlap.
+ */
+async function recentCaptures(snapshot, names, canon) {
+  const out = [];
+  let messages = 0;
+  for (let end = names.length; end > 0 && out.length < FILES_MAX && messages < RECENT_WINDOW; end -= BATCH) {
+    const slice = names.slice(Math.max(0, end - BATCH, names.length - FILES_MAX), end);
+    const files = await Promise.all(slice.map((p) => snapshot.read(p)));
+    for (const f of files.reverse()) {
+      const cap = parseCapture(f.text, canon.id, canon.prefix, f.path);
+      out.push(cap);
+      messages += cap.messages.length;
+    }
+  }
+  return out.sort((a, b) => a.sequence - b.sequence);
+}
+
 function sceneWords(scene) {
   return String(scene ?? '').replace(/[^\p{L}\p{N} -]/gu, '').trim().split(/\s+/).slice(0, 5).join(' ');
 }
@@ -129,6 +151,8 @@ export async function captureVisibleTail(config, fetcher, args) {
   const apply = args.apply === true;
   if (apply && !config.writesEnabled) fail('WRITES_DISABLED', 'Writes are off. Set STORYWEAVE_CHECKPOINT_WRITES=enabled on the server to allow captures.');
   const messages = messagesFromTail(args.visible_tail);
+  const requestId = args.request_id ?? null;
+  if (requestId !== null && !REQUEST_ID.test(String(requestId))) fail('ARGUMENT_INVALID', 'request_id must be 8-64 letters, digits, dots, colons, dashes or underscores.');
   const { snapshot, canon } = await openCanon(config, fetcher, { canon: args.canon });
   if (!canon.capture_root) fail('CAPTURE_NOT_ROUTED', `Canon ${canon.id} has no live-capture routing in the registry.`);
   const root = canon.capture_root.replace(/\/$/, '');
@@ -137,8 +161,12 @@ export async function captureVisibleTail(config, fetcher, args) {
   const names = (await snapshot.tree())
     .filter((p) => p.startsWith(`${root}/CAP-`) && p.endsWith('.md') && !p.slice(root.length + 1).includes('/'))
     .sort();
-  const recentFiles = await Promise.all(names.slice(-FILES_BACK).map((p) => snapshot.read(p)));
-  const parsed = recentFiles.map((f) => parseCapture(f.text, canon.id, canon.prefix, f.path)).sort((a, b) => a.sequence - b.sequence);
+  const parsed = await recentCaptures(snapshot, names, canon);
+  const repeat = requestId && parsed.find((c) => c.request_id === requestId);
+  if (repeat) {
+    return { status: 'ALREADY_CAPTURED', canon: canon.id, grounding_sha: snapshot.sha, capture_id: repeat.id, capture_path: repeat.path, request_id: requestId, message_count: 0,
+      message: `This request was already saved as ${repeat.id}; nothing was written.` };
+  }
   let recent = [];
   for (const cap of parsed) {
     const fps = await Promise.all(cap.messages.map((m) => fingerprint(m.role, m.body)));
@@ -161,7 +189,7 @@ export async function captureVisibleTail(config, fetcher, args) {
   const when = new Date(capturedAt);
   const plan = (seq) => {
     const id = captureId(canon.prefix, when, seq);
-    return { id, path: `${root}/${id}.md`, text: renderCapture({ canon: canon.id, id, capturedAt, messages: fresh }) };
+    return { id, path: `${root}/${id}.md`, text: renderCapture({ canon: canon.id, id, capturedAt, messages: fresh, requestId }) };
   };
   const first = plan(sequence);
   const summary = { canon: canon.id, grounding_sha: snapshot.sha, capture_id: first.id, capture_path: first.path, message_count: fresh.length, overlap, provenance: snapshot.provenance() };

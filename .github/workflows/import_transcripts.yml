@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 # A newer push cancels a running or pending import, so a burst of /transcript
 # captures ends in one packaging commit. A cancelled run leaves nothing behind:
@@ -77,3 +78,33 @@ jobs:
           done
           echo "::error::could not push after 3 attempts"
           exit 1
+
+      # One open issue tracks a failing import, so a broken packaging run is seen
+      # instead of silently leaving captures unpackaged. A later success closes it.
+      - name: Report a failed import as an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Transcript import failing"
+          body="The transcript import failed at commit ${GITHUB_SHA::7} ($(date -u +%Y-%m-%dT%H:%MZ)): $RUN_URL
+
+          Captures and inbox files already on main are safe; they are packaged by the next successful run. Fix the cause, then re-run the workflow (Actions > Import transcripts > Run workflow)."
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
+      - name: Close the failure issue after a successful import
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Transcript import failing"
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "Import succeeded again: $RUN_URL"
+          fi
