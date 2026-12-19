@@ -113,6 +113,7 @@ test('save fails closed when the state moved, the branch advanced, or GitHub den
   const g = fresh();
   const { plan_token } = await call(g, 'prepare_checkpoint', args());
   g.files['canons/MAIN/00_CURRENT_STATE.md'] += '\nExtra line.\n';
+  g.advance();
   assert.equal((await call(g, 'save_checkpoint', { plan_token })).code, 'CHECKPOINT_CONFLICT');
   assert.equal(g.git.refUpdates.length, 0);
 

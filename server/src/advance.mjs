@@ -41,8 +41,13 @@ export async function advanceTranscript(config, fetcher, args) {
     result = await captureVisibleTail(config, fetcher, { canon: args.canon, visible_tail: args.visible_tail, scene: args.scene, apply: true });
   } catch (e) {
     if (!(e instanceof StoryError)) throw e;
-    return { status: 'CAPTURE_FAILED', ...base, code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}), retry_blocked_next: true,
-      guidance: 'Not saved. Keep the unsaved tail, report the code once, and pass retry_blocked: true on later checks until the cause changes or the owner asks for a retry.' };
+    // A passing GitHub outage (retryable) is tried again on the next due reply; anything else
+    // blocks automatic retries until the cause changes or the owner asks.
+    const retry = e.retryable === true;
+    return { status: 'CAPTURE_FAILED', ...base, code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}), retryable: retry, retry_blocked_next: !retry,
+      guidance: retry
+        ? 'Not saved: GitHub was briefly unavailable. Keep the unsaved tail; the next due reply tries again. Report the code once.'
+        : 'Not saved. Keep the unsaved tail, report the code once, and pass retry_blocked: true on later checks until the cause changes or the owner asks for a retry.' };
   }
   if (result.status === 'NOOP') return { status: 'ALREADY_CAPTURED', ...base, overlap: result.overlap, message: 'Everything supplied was already captured. Start the next tail after the last two messages.' };
   return {

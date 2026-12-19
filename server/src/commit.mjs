@@ -1,6 +1,6 @@
 import { fail } from './errors.mjs';
 import { Snapshot } from './snapshot.mjs';
-import { mutate, toBase64 } from './write.mjs';
+import { branchHead, mutate, toBase64 } from './write.mjs';
 
 const encode = (s) => new TextEncoder().encode(s);
 
@@ -20,12 +20,7 @@ export async function commitFiles(config, fetcher, snapshot, files, message, cod
     tree: files.map((f, i) => ({ path: f.path, mode: '100644', type: 'blob', sha: blobs[i] })),
   });
   const commit = await mutate(config, fetcher, 'git/commits', 'POST', { message, tree: tree.sha, parents: [head] });
-  try {
-    await mutate(config, fetcher, `git/refs/heads/${config.branch}`, 'PATCH', { sha: commit.sha, force: false });
-  } catch (e) {
-    if (e.code === 'WRITE_CONFLICT') fail(conflict, 'The branch advanced before the commit could land. Nothing changed; prepare again.');
-    throw e;
-  }
+  await moveBranch(config, fetcher, head, commit.sha, conflict);
 
   // Re-read everything at the new commit; success is only what was verified.
   const landed = new Snapshot(config, fetcher, commit.sha);
@@ -34,4 +29,24 @@ export async function commitFiles(config, fetcher, snapshot, files, message, cod
     if (got.text !== f.text) fail(unverified, `${f.path} at ${commit.sha} does not match what was sent. Do not report success.`, { commit_sha: commit.sha });
   }
   return { commit_sha: commit.sha, parent_sha: head };
+}
+
+/**
+ * Non-force ref update from `head` to `target`. When GitHub's answer is lost, re-read the branch:
+ * at `target` it landed, still at `head` it did not (send once more), anywhere else it moved.
+ */
+async function moveBranch(config, fetcher, head, target, conflict) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await mutate(config, fetcher, `git/refs/heads/${config.branch}`, 'PATCH', { sha: target, force: false });
+      return;
+    } catch (e) {
+      if (e.code === 'WRITE_CONFLICT') fail(conflict, 'The branch advanced before the commit could land. Nothing changed; prepare again.');
+      if (e.code !== 'WRITE_OUTCOME_UNKNOWN') throw e;
+      const now = await branchHead(config, fetcher);
+      if (now === target) return;
+      if (now !== head) fail(conflict, 'The branch advanced before the commit could land. Nothing changed; prepare again.');
+    }
+  }
+  fail('WRITE_OUTCOME_UNKNOWN', 'GitHub did not answer the branch update twice; the branch is unchanged. Try again shortly.', undefined, { retryable: true });
 }

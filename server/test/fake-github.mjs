@@ -16,6 +16,11 @@ export function fakeGithub(files, { head = SHA_A, compare = 'ahead', repo = 'o/n
     if (url.startsWith('https://api.github.com/repos/') && !url.includes(`/repos/${repo}/`)) return reply({}, 404);
     if (path === `commits/${branch}`) return reply({ sha: head });
     if (path.startsWith('compare/')) return reply({ status: compare });
+    if (path === `git/ref/heads/${branch}`) return reply({ object: { sha: head } });
+    if (path.startsWith('commits?path=')) {
+      const file = decodeURIComponent(path.slice('commits?path='.length).split('&')[0]);
+      return reply(file in files ? [{ sha: 'c'.repeat(40) }] : []);
+    }
     if (path.startsWith('git/trees/')) return reply({ truncated: false, tree: Object.keys(files).map((p) => ({ path: p, type: 'blob' })) });
     if (path.startsWith('contents/')) {
       const file = decodeURIComponent(path.slice('contents/'.length).split('?')[0]);
@@ -61,7 +66,10 @@ export function fakeGithub(files, { head = SHA_A, compare = 'ahead', repo = 'o/n
     puts.written.push({ file, message: body.message, branch: body.branch, auth: init.headers.Authorization });
     return new Response(JSON.stringify({ commit: { sha: 'c'.repeat(40) }, content: { sha: 'blobnew' } }), { status: 201 });
   };
-  return { fetcher: withPut, calls, puts, files, git, get head() { return head; } };
+  // A real commit gets a new SHA; tests that edit `files` between calls advance the head too.
+  let advances = 0;
+  const advance = () => (head = createHash('sha1').update(`advance-${++advances}`).digest('hex'));
+  return { fetcher: withPut, calls, puts, files, git, advance, get head() { return head; } };
 }
 
 export const REGISTRY = 'primary: MAIN\nbranches:\n  OLD:\n    path: canons/OLD\n    prefix: OL\n    status: legacy_frozen\n  MAIN:\n    path: canons/MAIN\n    prefix: MN   # short id\n    transcript:\n      capture_manifest: canons/MAIN/transcripts/live/manifest.yaml\n      capture_root: canons/MAIN/transcripts/live/captures\n';
