@@ -22,11 +22,11 @@ export const tools = [
   },
   {
     name: 'continuity_lookup',
-    description: 'Search the selected canon at the pinned commit for a name, fact or phrase. Returns cited line windows ranked by lexical match, with authority tier and provenance. A miss is not proof a fact is absent.',
+    description: 'Search the selected canon at the pinned commit for a name, fact or phrase, including other registered names of the same person or place. Uses the CI-built search index when present (every canon file and transcript), and scans files changed since it live. Returns cited line windows with authority tier and provenance; transcript hits come separately as transcript_evidence. `index` says how fresh the search was and lists anything not searched. A miss is not proof a fact is absent.',
     annotations: READ_ONLY,
     inputSchema: {
       type: 'object',
-      properties: { query: { type: 'string', minLength: 2, maxLength: 500 }, canon, pinned_sha, limit: { type: 'integer', minimum: 1, maximum: 8 } },
+      properties: { query: { type: 'string', minLength: 2, maxLength: 500 }, canon, pinned_sha, limit: { type: 'integer', minimum: 1, maximum: 8 }, scope: { type: 'string', enum: ['canon', 'transcripts', 'all'], description: 'canon: canon files only; transcripts: session transcripts only; all (default): both, returned separately.' } },
       required: ['query'],
       additionalProperties: false,
     },

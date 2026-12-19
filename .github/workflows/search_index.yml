@@ -1,0 +1,51 @@
+name: Search index
+
+# Rebuilds the index that continuity_lookup reads and force-pushes it to the orphan branch
+# `search-index`. main never gets index commits, so this job cannot conflict with a save.
+# The server trusts an indexed file only while its blob SHA matches the commit it reads,
+# so a late or failed build makes lookups slower (changed files are scanned live), never wrong.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'canons/**'
+      - 'control/tools/build_search_index.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Only the newest main matters: a newer push cancels a running build.
+concurrency:
+  group: search-index
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+      - name: Build
+        run: python control/tools/build_search_index.py --out "$RUNNER_TEMP/index" --stats
+      - name: Publish to the search-index branch
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/index"
+          git init --quiet --initial-branch=search-index
+          git config user.name "Storyweave search index"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit --quiet -m "Search index for ${GITHUB_SHA}"
+          git push --quiet --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" search-index
