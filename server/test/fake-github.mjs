@@ -4,11 +4,12 @@ export const SHA_B = 'b'.repeat(40);
 
 import { createHash } from 'node:crypto';
 
-export function fakeGithub(files, { head = SHA_A, compare = 'ahead', repo = 'o/n', branch = 'main', deny } = {}) {
+export function fakeGithub(files, { head = SHA_A, compare = 'ahead', repo = 'o/n', branch = 'main', deny, index } = {}) {
   const calls = [];
   const puts = { written: [], deny };
   const git = { blobs: new Map(), trees: new Map(), commits: new Map(), refUpdates: [], advanceOnRef: false, denyWrite: 0 };
-  const blobSha = (t) => createHash('sha1').update('blob ' + t).digest('hex');
+  // Git's own blob id, so tree SHAs match the search index builder's.
+  const blobSha = (t) => createHash('sha1').update(`blob ${Buffer.byteLength(t)}\0`).update(t).digest('hex');
   const fetcher = async (url, init = {}) => {
     calls.push({ url, init });
     const path = url.replace(`https://api.github.com/repos/${repo}/`, '');
@@ -21,7 +22,13 @@ export function fakeGithub(files, { head = SHA_A, compare = 'ahead', repo = 'o/n
       const file = decodeURIComponent(path.slice('commits?path='.length).split('&')[0]);
       return reply(file in files ? [{ sha: 'c'.repeat(40) }] : []);
     }
-    if (path.startsWith('git/trees/')) return reply({ truncated: false, tree: Object.keys(files).map((p) => ({ path: p, type: 'blob' })) });
+    if (path === 'git/ref/heads/search-index') return index ? reply({ object: { sha: index.sha } }) : reply({ message: 'Not Found' }, 404);
+    if (index && path.startsWith('contents/') && path.endsWith(`?ref=${index.sha}`)) {
+      const file = decodeURIComponent(path.slice('contents/'.length).split('?')[0]);
+      if (!(file in index.files)) return reply({ message: 'Not Found' }, 404);
+      return reply({ type: 'file', encoding: 'base64', content: index.files[file].toString('base64'), sha: createHash('sha1').update(index.files[file]).digest('hex') });
+    }
+    if (path.startsWith('git/trees/')) return reply({ truncated: false, tree: Object.keys(files).map((p) => ({ path: p, type: 'blob', sha: blobSha(files[p]) })) });
     if (path.startsWith('contents/')) {
       const file = decodeURIComponent(path.slice('contents/'.length).split('?')[0]);
       if (!(file in files)) return reply({ message: 'Not Found' }, 404);

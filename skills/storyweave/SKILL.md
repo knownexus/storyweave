@@ -19,7 +19,7 @@ Read [bounded turn procedure](bounded-turn.md) first. If a tool failed, the owne
 | Tool | Kind | Use |
 |---|---|---|
 | `get_scene_context` | read | Ground a session: resolves the canon, pins one commit, returns the saved scene, current state, PENDING ledger entries and provenance. |
-| `continuity_lookup` | read | Find cited canon lines for a name, fact or phrase. A miss is not proof a fact is absent. |
+| `continuity_lookup` | read | Find cited canon lines for a name, fact or phrase, and what was said in transcripts (`transcript_evidence`, not canon). `scope`: `canon`, `transcripts` or `all` (default). A miss is not proof a fact is absent. |
 | `capture_visible_tail` | write | Save the exact visible chat tail as one immutable capture. Dry run unless `apply: true`; refused unless the server enables writes. |
 | `get_knowledge_context` | read | Who knows, witnessed or cannot remember what, from explicit canon statements, with citations. Defaults to the people present in the saved scene. |
 | `validate_draft` | read | Bounded rule checks on your drafted reply: voice rules, alias leaks, speaking for the owner's characters, repeating what a present character is recorded as not knowing. |

@@ -14,7 +14,8 @@ Most turns need no tool call at all. Treat five tool calls as the normal per-tur
 ## Stopping rules
 
 - A successful `get_scene_context` is complete grounding. Do not call it again because another user turn arrived.
-- `NO_MATCH` from `continuity_lookup` means nothing matched those words. Try alternate names or keywords once; then say the fact is unrecorded rather than inventing it.
+- `NO_MATCH` from `continuity_lookup` means nothing matched those words. Try alternate names or keywords once; then say the fact is unrecorded rather than inventing it. If `index.not_searched` lists files, or `index.status` is `absent` or `unavailable` (transcripts were not searched), say the search was incomplete instead of calling the fact unrecorded.
+- `transcript_evidence` is what was said in a session. Use it for callbacks and exact wording; it does not prove who knows something, and it is not canon until synced. Canon results win when they disagree.
 - An error from a tool is read once: report the returned `code` and `message`, then follow [recovery](recovery.md). Malformed arguments earn one corrected attempt. Authentication, permission and configuration errors need a real fix, not repeated identical calls.
 - An explicit owner request to start, retry or check why is a new turn and always gets its call.
 
