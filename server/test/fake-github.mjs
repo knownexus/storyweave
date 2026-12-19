@@ -7,7 +7,9 @@ import { createHash } from 'node:crypto';
 export function fakeGithub(files, { head = SHA_A, compare = 'ahead', repo = 'o/n', branch = 'main', deny, index } = {}) {
   const calls = [];
   const puts = { written: [], deny };
-  const git = { blobs: new Map(), trees: new Map(), commits: new Map(), refUpdates: [], advanceOnRef: false, denyWrite: 0 };
+  // history: commits made by "other writers" (intervene), so compare can list what they changed.
+  // interveneOnRef: a queue of {path: text|null} changes another writer lands just before each ref update.
+  const git = { blobs: new Map(), trees: new Map(), commits: new Map(), refUpdates: [], advanceOnRef: false, denyWrite: 0, history: [], interveneOnRef: [] };
   // Git's own blob id, so tree SHAs match the search index builder's.
   const blobSha = (t) => createHash('sha1').update(`blob ${Buffer.byteLength(t)}\0`).update(t).digest('hex');
   const fetcher = async (url, init = {}) => {
@@ -16,7 +18,16 @@ export function fakeGithub(files, { head = SHA_A, compare = 'ahead', repo = 'o/n
     const reply = (obj, status = 200) => new Response(JSON.stringify(obj), { status });
     if (url.startsWith('https://api.github.com/repos/') && !url.includes(`/repos/${repo}/`)) return reply({}, 404);
     if (path === `commits/${branch}`) return reply({ sha: head });
-    if (path.startsWith('compare/')) return reply({ status: compare });
+    if (path.startsWith('compare/')) {
+      const [from, to] = path.slice('compare/'.length).split('...');
+      if (from === to) return reply({ status: 'identical', files: [] });
+      if (git.compareUnknown) return reply({ status: 'diverged' });
+      const changed = new Set();
+      let at = from;
+      for (const h of git.history) if (h.from === at) { h.paths.forEach((x) => changed.add(x)); at = h.to; }
+      if (at !== to) return reply({ status: compare });
+      return reply({ status: 'ahead', files: [...changed].map((filename) => ({ filename, status: 'modified' })) });
+    }
     if (path === `git/ref/heads/${branch}`) return reply({ object: { sha: head } });
     if (path.startsWith('commits?path=')) {
       const file = decodeURIComponent(path.slice('commits?path='.length).split('&')[0]);
@@ -57,7 +68,9 @@ export function fakeGithub(files, { head = SHA_A, compare = 'ahead', repo = 'o/n
       calls.push({ url, init });
       const body = JSON.parse(init.body);
       if (git.advanceOnRef) return json({ message: 'Update is not a fast forward' }, 422);
+      if (git.interveneOnRef.length) intervene(git.interveneOnRef.shift());
       const commit = git.commits.get(body.sha);
+      if (commit.parents[0] !== head) return json({ message: 'Update is not a fast forward' }, 422);
       for (const e of git.trees.get(commit.tree.sha)) files[e.path] = git.blobs.get(e.sha);
       git.refUpdates.push({ sha: body.sha, force: body.force, auth: init.headers.Authorization, message: commit.message, parents: commit.parents, paths: git.trees.get(commit.tree.sha).map((e) => e.path) });
       head = body.sha;
@@ -76,7 +89,13 @@ export function fakeGithub(files, { head = SHA_A, compare = 'ahead', repo = 'o/n
   // A real commit gets a new SHA; tests that edit `files` between calls advance the head too.
   let advances = 0;
   const advance = () => (head = createHash('sha1').update(`advance-${++advances}`).digest('hex'));
-  return { fetcher: withPut, calls, puts, files, git, advance, get head() { return head; } };
+  /** Another writer commits `changes` ({path: text, or null to delete}) on top of the branch. */
+  function intervene(changes) {
+    const from = head;
+    for (const [p, text] of Object.entries(changes)) { if (text === null) delete files[p]; else files[p] = text; }
+    git.history.push({ from, to: advance(), paths: Object.keys(changes) });
+  }
+  return { fetcher: withPut, calls, puts, files, git, advance, intervene, get head() { return head; } };
 }
 
 export const REGISTRY = 'primary: MAIN\nbranches:\n  OLD:\n    path: canons/OLD\n    prefix: OL\n    status: legacy_frozen\n  MAIN:\n    path: canons/MAIN\n    prefix: MN   # short id\n    transcript:\n      capture_manifest: canons/MAIN/transcripts/live/manifest.yaml\n      capture_root: canons/MAIN/transcripts/live/captures\n';

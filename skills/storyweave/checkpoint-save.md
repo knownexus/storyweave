@@ -27,6 +27,7 @@ Only when the owner explicitly asks ("checkpoint", "save the scene", `[[checkpoi
 | `PREPARED` | Nothing written. Never describe it as saved. |
 | `SAVED` with `verified: true` | One commit, every file re-read at the new commit. Report the checkpoint ID and commit. |
 | `ALREADY_SAVED` | The same plan was already committed. Say so. |
-| error `CHECKPOINT_CONFLICT`, `CHECKPOINT_UNVERIFIED`, `PLAN_*` | Not saved (or unverified). Report the code; prepare again only if the owner still wants it. |
+| `SAVED` with `rebased_over_commits` | Saved. Other commits (usually a transcript import) landed first and touched none of the checkpoint's files, so it was committed on top of them. Report it like any save. |
+| error `CHECKPOINT_CONFLICT`, `CHECKPOINT_UNVERIFIED`, `PLAN_*` | Not saved (or unverified). Report the code and any `details.changed_paths`; prepare again only if the owner still wants it. |
 
 Never claim a save succeeded unless the result says `SAVED` and `verified: true`.

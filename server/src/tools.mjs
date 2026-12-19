@@ -34,7 +34,7 @@ export const tools = [
   },
   {
     name: 'capture_visible_tail',
-    description: 'WRITE (off unless the server sets STORYWEAVE_CHECKPOINT_WRITES=enabled). Saves the exact visible chat tail as one new immutable CAP-* file on the canonical branch, after the owner asks for a transcript save or has opted in to automatic capture. Dry run by default: pass apply: true to commit. Never paraphrase: send the visible messages verbatim. Messages already captured are dropped by proven overlap.',
+    description: 'WRITE (off unless the server sets STORYWEAVE_CHECKPOINT_WRITES=enabled). Saves the exact visible chat tail as one new immutable CAP-* file on the canonical branch, after the owner asks for a transcript save or has opted in to automatic capture. Dry run by default: pass apply: true to commit. Never paraphrase: send the visible messages verbatim. Messages already captured are dropped by proven overlap; a repeated request_id returns ALREADY_CAPTURED.',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
@@ -45,6 +45,7 @@ export const tools = [
           items: { type: 'object', properties: { role: { type: 'string', enum: ['user', 'assistant'] }, text: { type: 'string', minLength: 1, maxLength: 500000 } }, required: ['role', 'text'], additionalProperties: false },
         },
         scene: { type: 'string', maxLength: 80, description: 'A few words naming the scene, for the commit title.' },
+        request_id: { type: 'string', pattern: '^[A-Za-z0-9._:-]{8,64}$', description: 'Optional. A fresh ID per save attempt (e.g. a timestamp); reuse it when retrying after an unknown outcome, so a capture that already landed is reported as ALREADY_CAPTURED instead of saved twice.' },
         apply: { type: 'boolean', description: 'false (default): plan only. true: commit the capture.' },
       },
       required: ['visible_tail'],
@@ -147,6 +148,7 @@ export const tools = [
         size_threshold_kb: { type: 'integer', minimum: 1, maximum: 100, description: 'Default 20 (1 KB = 1,000 bytes).' },
         retry_blocked: { type: 'boolean', description: 'true after a failed or unverified capture: counts are returned but no write is attempted.' },
         scene: { type: 'string', maxLength: 80 },
+        request_id: { type: 'string', pattern: '^[A-Za-z0-9._:-]{8,64}$', description: 'Optional. A fresh ID per save attempt (e.g. a timestamp); reuse it when retrying after an unknown outcome, so a capture that already landed is reported as ALREADY_CAPTURED instead of saved twice.' },
       },
       required: ['visible_tail', 'enabled', 'active_rp'],
       additionalProperties: false,

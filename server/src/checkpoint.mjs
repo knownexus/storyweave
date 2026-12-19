@@ -1,3 +1,4 @@
+import { rebasedNote } from './chapters.mjs';
 import { commitFiles } from './commit.mjs';
 import { fail } from './errors.mjs';
 import { parseCapture } from './capture.mjs';
@@ -217,9 +218,12 @@ export async function saveCheckpoint(config, fetcher, args) {
 
   const title = `${canon.id} checkpoint CP${String(plan.number).padStart(3, '0')}: ${plan.scene}`.slice(0, 72);
   const message = `${title}\n\nIDs: ${plan.checkpoint_id}, ${plan.capture_id}\n\nChanges:\n${files.map((f) => `  M ${f.path}`).join('\n')}\n`;
-  const { commit_sha, parent_sha } = await commitFiles(config, fetcher, snapshot, files, message, { conflict: 'CHECKPOINT_CONFLICT', unverified: 'CHECKPOINT_UNVERIFIED' });
+  // A newer capture or a registry edit landing first makes this plan stale; other commits
+  // (transcript imports, index builds, unrelated canon files) are committed over.
+  const watch = [`${canon.capture_root.replace(/\/$/, '')}/`, `${canon.path}/registry/locations.yaml`, `${canon.path}/registry/characters.yaml`];
+  const done = await commitFiles(config, fetcher, snapshot, files, message, { conflict: 'CHECKPOINT_CONFLICT', unverified: 'CHECKPOINT_UNVERIFIED', watch });
   return {
     status: 'SAVED', verified: true, canon: canon.id, checkpoint_id: plan.checkpoint_id, capture_id: plan.capture_id,
-    commit_sha, parent_sha, files: files.map((f) => f.path),
+    commit_sha: done.commit_sha, parent_sha: done.parent_sha, files: files.map((f) => f.path), ...rebasedNote(done),
   };
 }

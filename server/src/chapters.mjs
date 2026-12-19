@@ -10,6 +10,11 @@ export function chapterDirPath(canon, guided) {
   return `${canon.path}/${guided.chapter_dir}`;
 }
 
+/** What a save that had to be re-committed over other writers' commits reports. */
+export function rebasedNote(done) {
+  return done.rebased ? { rebased_over_commits: done.rebased, base_sha: done.base_sha, parent_sha: done.parent_sha } : {};
+}
+
 /** Saved chapter files (NN_slug.md = revision 1, NN_slug.rK.md = revision K) in a directory at the snapshot. */
 export async function listChapters(snapshot, dir) {
   const prefix = `${dir}/`;
@@ -139,6 +144,7 @@ export async function saveChapter(config, fetcher, args) {
   };
   if (!apply) return { status: 'DRY_RUN', ...summary, message: 'Nothing was written. Call again with apply: true to save this chapter.' };
   const message = `${canon.id} chapter ${pad(number)}${revision > 1 ? ` r${revision}` : ''}: ${title}`.slice(0, 72);
-  const done = await commitFiles(config, fetcher, snapshot, files, message);
-  return { status: 'SAVED', ...summary, commit_sha: done.commit_sha, verified: true };
+  // Another chapter or a plot point edit landing first means this plan is stale; anything else is rebased over.
+  const done = await commitFiles(config, fetcher, snapshot, files, message, { watch: [`${dir}/`, plotPath] });
+  return { status: 'SAVED', ...summary, commit_sha: done.commit_sha, verified: true, ...rebasedNote(done) };
 }
