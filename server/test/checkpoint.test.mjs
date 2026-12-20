@@ -208,7 +208,7 @@ test('the saved registry bundle and state are byte-identical to scene_registry.p
   const REPO = join(dirname(fileURLToPath(import.meta.url)), '../..');
   const py = (...a) => { const r = spawnSync('python3', a, { cwd: root, encoding: 'utf8' }); assert.equal(r.status, 0, r.stdout + r.stderr); };
   for (const d of ['control', 'templates', 'scripts']) cpSync(join(REPO, d), join(root, d), { recursive: true, filter: (s) => !s.includes('__pycache__') });
-  cpSync(join(REPO, 'story.yaml'), join(root, 'story.yaml'));
+  cpSync(join(REPO, 'tests/fixtures/story.yaml'), join(root, 'story.yaml'));
   mkdirSync(join(root, 'canons'));
   py('scripts/init_canon.py', 'MAIN', '--prefix', 'MN', '--root', '.');
   const canon = join(root, 'canons/MAIN');

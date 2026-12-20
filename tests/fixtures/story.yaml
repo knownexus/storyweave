@@ -1,0 +1,60 @@
+# Storyweave story manifest. Fill in per story.
+story:
+  title: "TODO"
+  slug: "todo"
+  source_material: []        # series/books this story is based on, if any
+# mode: roleplay   # roleplay | guided
+# guided:           # only read when mode: guided (values shown are the defaults)
+#   pov: []                  # POV character names
+#   tense: past              # past | present
+#   person: third            # first | third
+#   passage_words: [150, 400]
+#   chapter_dir: chapters
+repo:
+  owner: "TODO"
+  name: "TODO"
+  branch: main
+canons:
+  primary: MAIN
+  list:
+    - id: MAIN
+      path: canons/MAIN
+      status: live
+authority_order:
+  - stat_sheets
+  - character_bible
+  - relationship_map
+  - timeline
+  - open_threads
+  - retcons
+  - rules
+  - glossary
+  - chapters
+  - summaries
+env:
+  checkpoint_writes_var: STORYWEAVE_CHECKPOINT_WRITES
+startup:                       # read by control/tools/startup_check.py at the pinned SHA
+  control:
+    - control/branch_registry.yaml
+    - control/00_README_INDEX.md
+    - control/00b_Project_Instructions_and_Session_Rules.md
+  canon:                       # relative to the canon directory; loaded at startup
+    - 00_CURRENT_STATE.md
+    - 11_LIVE_SESSION_LEDGER.md
+    - 07_Rules_and_System_Mechanics.md
+    - 07a_Communication_and_Knowledge_Invariants.md
+  on_demand:                   # verified present, loaded only when the scene needs them
+    - 01_Character_Bible.md
+    - 02_Stat_Sheet.md
+    - 03_Relationship_Map.md
+    - 05_Open_Threads_and_Unfinished_Business.md
+  # voice_blocks: character_sheets/00_VOICE_BLOCKS.md   # '## VOICE: Name' blocks, loaded for the Present cast
+  manual: {path: control/00b_Project_Instructions_and_Session_Rules.md, sections: 16}
+hosts:                         # read by scripts/build_hosts.py
+  chatgpt_codex:
+    app_id: null               # "asdk_app_..." from Plugin Creator once the hosted server is connected
+    website_url: null          # the hosted server's public URL, if any
+    developer_name: null
+  cloudflare_worker:
+    name: null                 # default: <story.slug>-mcp
+    compatibility_date: "2026-12-01"

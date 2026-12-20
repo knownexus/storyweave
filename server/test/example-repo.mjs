@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 export const FIXTURE = join(ROOT, 'tests/fixtures/example-repo');
+// The template story.yaml: a story repo's own story.yaml is filled in and may set mode or hosts.
+export const TEMPLATE_STORY = join(ROOT, 'tests/fixtures/story.yaml');
 
 function walk(base, dir, files) {
   for (const name of readdirSync(join(base, dir))) {

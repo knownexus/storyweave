@@ -7,26 +7,28 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { handleRpc } from '../src/rpc.mjs';
 import { fakeGithub } from './fake-github.mjs';
-import { exampleRepoFiles } from './example-repo.mjs';
+import { exampleRepoFiles, TEMPLATE_STORY } from './example-repo.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const ENV = { STORYWEAVE_REPO: 'o/n', GITHUB_TOKEN: 'ghp_read', GITHUB_WRITE_TOKEN: 'ghp_write', STORYWEAVE_CHECKPOINT_WRITES: 'enabled' };
 
-// The repo's real story.yaml, switched to guided mode.
-const GUIDED_STORY = readFileSync(join(ROOT, 'story.yaml'), 'utf8').replace(/^# mode: .*$/m, 'mode: guided');
+// The template story.yaml, switched to guided mode.
+const GUIDED_STORY = readFileSync(TEMPLATE_STORY, 'utf8').replace(/^# mode: .*$/m, 'mode: guided');
 
 function repoFiles() {
   return exampleRepoFiles({ 'story.yaml': GUIDED_STORY });
 }
 const call = async (g, name, args = {}, canon = 'EXAMPLE') => (await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { canon, ...args } } }, { env: ENV, fetcher: g.fetcher })).result.structuredContent;
 
-test('the e2e story.yaml is the real one in guided mode', () => {
+test('the e2e story.yaml is the template in guided mode', () => {
   assert.match(GUIDED_STORY, /^mode: guided$/m);
-  assert.notEqual(GUIDED_STORY, readFileSync(join(ROOT, 'story.yaml'), 'utf8'));
+  assert.notEqual(GUIDED_STORY, readFileSync(TEMPLATE_STORY, 'utf8'));
 });
 
 test('a guided canon with no chapters and no plot file starts at chapter 1 with nothing due', async () => {
-  const g = fakeGithub(repoFiles());
+  // A story repo's own MAIN may already have chapters or plot points: drop them so MAIN starts empty.
+  const files = Object.fromEntries(Object.entries(repoFiles()).filter(([rel]) => !rel.startsWith('canons/MAIN/chapters/') && rel !== 'canons/MAIN/13_PLOT_POINTS.md'));
+  const g = fakeGithub(files);
   const scene = await call(g, 'get_scene_context', {}, 'MAIN');
   assert.equal(scene.mode, 'guided');
   assert.equal(scene.current_chapter, 1);
