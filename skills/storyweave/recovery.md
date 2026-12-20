@@ -24,7 +24,10 @@ Read this when `get_scene_context` or another call did not complete, when the ow
 | `SYNC_CONFLICT`, `SYNC_ORDER`, `SYNC_TARGET_UNMET` | See [sync](sync.md) | Nothing was written. Fix the plan and prepare again. |
 | `COMMIT_UNVERIFIED` | A commit landed (`details.commit_sha`) but did not re-read as sent | Do not report success. Re-ground, check the files and tell the owner. |
 | `CONFIG_INVALID` | `story.yaml` is invalid (bad `mode` or `guided` field) | Nothing was written. Report the message; the owner fixes `story.yaml`, then re-ground and dry-run again. |
-| `SCENE_UNRESOLVED` | A Location or Present name is not in the registry (or is ambiguous) | Use a registry name/alias; otherwise ask the owner to add it. |
+| `SCENE_UNRESOLVED` | A Location or Present name is not in the registry (or is ambiguous) | Use a registry name/alias; if the place or person is new, prepare again with `registry_additions`. |
+| `REGISTRY_NAME_TAKEN` / `REGISTRY_ID_TAKEN` | A registry addition reuses an existing name, alias or ID | Use the existing entry, or choose a distinct name or `id`. |
+| `REGISTRY_ADDITION_INVALID` | A registry addition is malformed (unknown parent, missing sheet, bad status or kind) | Fix the addition and prepare again. |
+| `REGISTRY_STALE` | The generated `registry.json` or `LOCATION_LOOKUP.md` no longer matches the registry YAML | Ask the owner to run `control/tools/scene_registry.py --write` and commit; then prepare again. Do not edit generated files. |
 | `REGISTRY_UNSUPPORTED` | A registry YAML file uses syntax the server will not guess at | Report the file and line; the owner fixes it or runs `scene_registry.py --write`. |
 | `PLAN_INVALID`, `PLAN_EXPIRED` | Plan token rejected or older than an hour | Prepare again. |
 | `RETRIEVAL_BUDGET` | Too many reads | Narrow the question. |

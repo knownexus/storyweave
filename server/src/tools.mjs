@@ -132,7 +132,7 @@ export const tools = [
   },
   {
     name: 'prepare_checkpoint',
-    description: 'READ-ONLY preparation of a checkpoint after capture_visible_tail has been committed (writes must be enabled on the server). Proposes exact before/after replacements in the canon\'s 00_CURRENT_STATE.md and one PENDING ledger entry, checks them (new checkpoint ID, saved endpoint naming the latest capture, Scene IDs block, protected lines) and returns a signed plan_token. Nothing is written.',
+    description: 'READ-ONLY preparation of a checkpoint after capture_visible_tail has been committed (writes must be enabled on the server). Proposes exact before/after replacements in the canon\'s 00_CURRENT_STATE.md and one PENDING ledger entry, checks them (new checkpoint ID, saved endpoint naming the latest capture, Scene IDs block, protected lines) and returns a signed plan_token. New places or characters can be registered in the same checkpoint with registry_additions. Nothing is written.',
     annotations: READ_ONLY,
     inputSchema: {
       type: 'object',
@@ -156,6 +156,45 @@ export const tools = [
           required: ['title', 'summary'],
           additionalProperties: false,
         },
+        registry_additions: {
+          type: 'object',
+          description: 'Optional. New places and characters the conversation established that the registry lacks (prepare refuses an unregistered Location or Present name with SCENE_UNRESOLVED). Append-only: existing entries are never changed. Committed with the checkpoint, together with the regenerated registry.json and LOCATION_LOOKUP.md. Add only what canon established; show each addition to the owner in the review.',
+          properties: {
+            locations: {
+              type: 'array', maxItems: 20,
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', minLength: 1, maxLength: 100, description: 'The name the state\'s Location line uses.' },
+                  aliases: { type: 'array', maxItems: 10, items: { type: 'string', minLength: 1, maxLength: 100 } },
+                  id: { type: 'string', pattern: '^LOC-[a-z0-9][a-z0-9-]*$', maxLength: 80, description: 'Optional; default LOC-<name as lower-case words>.' },
+                  parent: { type: ['string', 'null'], pattern: '^LOC-[a-z0-9][a-z0-9-]*$', description: 'The containing location: a registered ID or one added earlier in this list.' },
+                  kind: { type: 'string', pattern: '^[a-z][a-z0-9 -]{0,39}$', description: 'Default place. E.g. planet, city, building, area, room, ship.' },
+                  status: { type: 'string', enum: ['established', 'design', 'inferred', 'unstated'], description: 'Default established.' },
+                  source: { type: 'string', minLength: 1, maxLength: 200, description: 'Default "Checkpoint <id>".' },
+                  note: { type: 'string', maxLength: 300 },
+                },
+                required: ['name'],
+                additionalProperties: false,
+              },
+            },
+            characters: {
+              type: 'array', maxItems: 20,
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', minLength: 1, maxLength: 100, description: 'The name the state\'s Present line uses.' },
+                  aliases: { type: 'array', maxItems: 10, items: { type: 'string', minLength: 1, maxLength: 100 } },
+                  id: { type: 'string', pattern: '^CHR-[a-z0-9][a-z0-9-]*$', maxLength: 80, description: 'Optional; default CHR-<name as lower-case words>.' },
+                  sheet: { type: ['string', 'null'], maxLength: 200, description: 'Optional existing file in the canon directory, e.g. 01_Character_Bible.md.' },
+                },
+                required: ['name'],
+                additionalProperties: false,
+              },
+            },
+          },
+          additionalProperties: false,
+        },
       },
       required: ['capture_id', 'scene', 'state_edits', 'entry'],
       additionalProperties: false,
@@ -164,7 +203,7 @@ export const tools = [
   },
   {
     name: 'save_checkpoint',
-    description: 'WRITE: commit a reviewed prepare_checkpoint plan, only when the owner explicitly asked to checkpoint/save. One atomic commit (state, ledger and generated registry bundle) with a non-force branch update, then every file is re-read at the new commit. Report success only for status SAVED with verified: true.',
+    description: 'WRITE: commit a reviewed prepare_checkpoint plan, only when the owner explicitly asked to checkpoint/save. One atomic commit (state, ledger, any registry additions and the generated registry files) with a non-force branch update, then every file is re-read at the new commit. Report success only for status SAVED with verified: true.',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',
