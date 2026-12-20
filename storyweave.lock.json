@@ -93,14 +93,14 @@
     "server/test/advance.test.mjs": "100644 0b5fb8c2886d5f7628d6e11e314dde0f385454f6",
     "server/test/capture.test.mjs": "100644 e431baa54ef3451e8112b63c23fb412be5633e71",
     "server/test/chapters.test.mjs": "100644 c0a7d12b84950ebe0e57dae9c1185c140611462d",
-    "server/test/checkpoint.test.mjs": "100644 f2a007fc1b9b136188348b94c640ea6f72e686d0",
+    "server/test/checkpoint.test.mjs": "100644 b31902b7f7cc1df4d18c5051c1024e47613312fe",
     "server/test/commit.test.mjs": "100644 b8a21388ee12e6dc4b737d39b27e2beb8934d416",
     "server/test/draft-guided.test.mjs": "100644 e52c0f2f8377e4617c7f7f6ab6b05c63ca48cf16",
     "server/test/example-canon.test.mjs": "100644 e0206023ea014f5306f7c30184a8263aff9b8b1a",
-    "server/test/example-repo.mjs": "100644 bc5183bc90c5b37a638f4ca14356b38c07ab49f1",
+    "server/test/example-repo.mjs": "100644 2aeef5ce55e3993c773bbcc02514a6e9f1484c23",
     "server/test/fake-github.mjs": "100644 36dff647681cc79bbc2aa55cbb7601aea17d6602",
     "server/test/github.test.mjs": "100644 6019677838a702b609c4473fce7e9af37db08c4e",
-    "server/test/guided-e2e.test.mjs": "100644 ae6337251f61d63d0929726916dd128d5072ced1",
+    "server/test/guided-e2e.test.mjs": "100644 aa2b23d8537e1c15e8c68b2de6288f0d4d65980b",
     "server/test/knowledge.test.mjs": "100644 bf159287e9b66653209457f86878f2426f99072e",
     "server/test/mode.test.mjs": "100644 38e09bd36f7bf9ecc545c818f93bd9093b08516b",
     "server/test/plotpoints-tools.test.mjs": "100644 daff3ed303017069dd0beb645d6ae081b6bc9264",
@@ -152,11 +152,12 @@
     "tests/fixtures/example-repo/canons/EXAMPLE/transcripts/sessions/2026-03-02/TX-EX-20260302-001/manifest.yaml": "100644 6c3f52f9cb8727dc7c1e571a956a01fdb86d9526",
     "tests/fixtures/example-repo/canons/EXAMPLE/transcripts/sessions/2026-03-02/TX-EX-20260302-001/shard-001_messages-0001-0004.md": "100644 14b8145d66cf9969ea8a6de72427d16283969408",
     "tests/fixtures/example-repo/control/branch_registry.yaml": "100644 dc3c56f1bc8dae9431fac0fd4ec81e63d79bb395",
-    "tests/test_build_hosts.py": "100644 5d50b71f5e925f97e81f7f35e420758504d6dc3d",
-    "tests/test_example_fixture.py": "100644 04bfbeca4c0f45b0487ace661b1f1535fa4a0313",
+    "tests/fixtures/story.yaml": "100644 ed77cd480bc9bf760737c841745d5aff5a3762cb",
+    "tests/test_build_hosts.py": "100644 b4f8e351b87c146d162a07716504e141558effc2",
+    "tests/test_example_fixture.py": "100644 95a2e37198f83b094fa38cf5ca1cb50294f4c059",
     "tests/test_init_canon.py": "100644 77b4f8bd0b44902466c8a8929e64d9745c9bb589",
     "tests/test_update_framework.py": "100644 232e6e22125e13aed086a54f7d9c4b54e3715a52",
     "tests/test_validate_storyweave.py": "100644 5f67b0ab9e6bb944979cede85f32a00020f5b034"
   },
-  "version": "v0.2.1"
+  "version": "v0.2.2"
 }
