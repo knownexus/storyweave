@@ -11,13 +11,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'scripts/build_hosts.py'
+# The template story.yaml, not the repo's own: a story repo fills its story.yaml in.
+TEMPLATE_STORY = ROOT / 'tests/fixtures/story.yaml'
 HAVE_NODE = shutil.which('node') is not None
 
 
 class BuildHostsTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        for name in ('hosts', 'skills', 'server', 'story.yaml'):
+        shutil.copy(TEMPLATE_STORY, self.tmp / 'story.yaml')
+        for name in ('hosts', 'skills', 'server'):
             src = ROOT / name
             if src.is_dir():
                 shutil.copytree(src, self.tmp / name, ignore=shutil.ignore_patterns('node_modules', 'test'))
@@ -167,7 +170,7 @@ class BuildHostsTests(unittest.TestCase):
             self.assertNotEqual(self.build('--host', 'all').returncode, 0, new)
 
     def test_multi_story_worker(self):
-        shutil.copy(ROOT / 'story.yaml', self.tmp / 'story.yaml')
+        shutil.copy(TEMPLATE_STORY, self.tmp / 'story.yaml')
         self.assertEqual(self.build('--host', 'cloudflare-worker').returncode, 0)
         worker = self.out / 'worker'
         self.assertEqual(tomllib.loads((worker / 'wrangler.toml').read_text())['vars']['STORYWEAVE_STORIES'], '{}')
@@ -189,7 +192,7 @@ class BuildHostsTests(unittest.TestCase):
         self.assertEqual(json.loads(r.stdout), {'tools': 14, 'status': 'unavailable'})
 
     def test_unfilled_story_warns_but_builds(self):
-        shutil.copy(ROOT / 'story.yaml', self.tmp / 'story.yaml')
+        shutil.copy(TEMPLATE_STORY, self.tmp / 'story.yaml')
         r = self.build()
         self.assertEqual(r.returncode, 0)
         self.assertIn('TODO', r.stderr)

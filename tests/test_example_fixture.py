@@ -1,4 +1,6 @@
-"""tests/fixtures/example-repo is the copy of the EXAMPLE canon that the server and validator tests use.
+"""Test fixtures that stand in for story data a story repo replaces.
+
+tests/fixtures/example-repo is the copy of the EXAMPLE canon that the server and validator tests use.
 
 It ships with the framework (update_framework.py copies tests/, not canons/), so those tests still
 run in a story repo that has deleted canons/EXAMPLE. Where canons/EXAMPLE exists, the two must match.
@@ -39,6 +41,20 @@ class ExampleFixtureTests(unittest.TestCase):
         live = yaml.safe_load((ROOT / 'control/branch_registry.yaml').read_text())['branches']
         if 'EXAMPLE' in live:
             self.assertEqual(live['EXAMPLE'], fixture['EXAMPLE'])
+
+
+class TemplateStoryTests(unittest.TestCase):
+    """tests/fixtures/story.yaml is the unfilled template the build and e2e tests start from."""
+
+    def test_fixture_is_unfilled(self):
+        text = (ROOT / 'tests/fixtures/story.yaml').read_text()
+        self.assertIn('title: "TODO"', text)
+        self.assertIn('# mode: roleplay', text)
+
+    @unittest.skipUnless('title: "TODO"' in (ROOT / 'story.yaml').read_text(), 'story.yaml is filled in (a story repo)')
+    def test_fixture_matches_the_template(self):
+        self.assertEqual((ROOT / 'tests/fixtures/story.yaml').read_text(), (ROOT / 'story.yaml').read_text(),
+                         'copy story.yaml into tests/fixtures/story.yaml')
 
 
 if __name__ == '__main__':
