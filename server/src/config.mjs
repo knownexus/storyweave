@@ -19,7 +19,10 @@ export function loadConfig(env = {}) {
   const token = String(env.GITHUB_TOKEN ?? '').trim();
   if (!token) fail('GITHUB_NOT_CONFIGURED', 'Configure the server-side GITHUB_TOKEN secret with read-only Contents access.');
   const writesEnabled = !/^knownexus\/storyweave(?:\.git)?$/i.test(repo) && String(env.STORYWEAVE_CHECKPOINT_WRITES ?? '').trim() === 'enabled';
-  const writeToken = String(env.GITHUB_WRITE_TOKEN ?? '').trim() || token;
+  const dedicated = String(env.GITHUB_WRITE_TOKEN ?? '').trim();
+  const writeToken = dedicated || token;
+  // Which secret writes authenticate with, for diagnostics (the name, never the value).
+  const writeCredential = dedicated ? 'GITHUB_WRITE_TOKEN' : 'GITHUB_TOKEN_FALLBACK';
   const planSecret = String(env.STORYWEAVE_PLAN_SECRET ?? '').trim() || writeToken;
-  return { repo, branch, token, writesEnabled, writeToken, planSecret };
+  return { repo, branch, token, writesEnabled, writeToken, writeCredential, planSecret };
 }
