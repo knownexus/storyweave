@@ -75,8 +75,8 @@ const MESSAGES = {
 
 /**
  * Build the StoryError for a non-OK write response. Reads the response body (bounded).
- * @param {{method:string, endpoint:string, retryable5xx?:boolean}} where  HTTP method and request URL or
- *   path; retryable5xx only for writes whose outcome the caller can re-check (a lost ref update cannot be).
+ * @param {object} where  { method, endpoint, retryable5xx }: HTTP method and request URL or path;
+ *   retryable5xx only for writes whose outcome the caller can re-check (a lost ref update cannot be).
  */
 export async function writeFailure(config, response, { method, endpoint, retryable5xx = false }) {
   const body = await readBody(response);
