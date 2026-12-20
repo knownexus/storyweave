@@ -77,5 +77,74 @@ class CalendarTests(unittest.TestCase):
             self.assertEqual(ct.Calendar.load(Path(d) / 'missing').days, 360)
 
 
+class BeforeEraTests(unittest.TestCase):
+    """Years before Year 1 count down under `before_era` (BC, BBY); days still run forward within a year."""
+
+    def setUp(self):
+        self.ad = ct.Calendar({'era': 'AD', 'before_era': 'BC', 'days_per_year': 365})
+        self.sw = ct.Calendar({'era': 'ABY', 'before_era': 'BBY', 'year_zero': True, 'days_per_year': 368})
+
+    def test_day_before_epoch_is_last_day_of_1_before(self):
+        self.assertEqual(self.ad.to_date(-1), (-1, 365))
+        self.assertEqual(self.ad.to_date(-365), (-1, 1))
+        self.assertEqual(self.ad.to_date(-366), (-2, 365))
+        self.assertEqual(self.ad.fmt(*self.ad.to_date(-1)), 'BC, Year 1, Day 365')
+
+    def test_forward_years_unchanged(self):
+        self.assertEqual(self.ad.to_date(0), (1, 1))
+        self.assertEqual(self.ad.fmt(1, 1, '09:00'), 'AD, Year 1, Day 1, 09:00')
+
+    def test_year_zero_sits_between_the_eras(self):
+        self.assertEqual(self.sw.to_date(-1), (0, 368))
+        self.assertEqual(self.sw.to_date(-368), (0, 1))
+        self.assertEqual(self.sw.to_date(-369), (-1, 368))
+        self.assertEqual(self.sw.fmt(0, 35), 'BBY, Year 0, Day 35')
+        self.assertEqual(self.sw.fmt(-19, 1), 'BBY, Year 19, Day 1')
+
+    def test_round_trip_across_epoch(self):
+        for cal in (self.ad, self.sw):
+            for elapsed in range(-800, 800, 7):
+                self.assertEqual(cal.to_elapsed(*cal.to_date(elapsed)), elapsed, msg=elapsed)
+
+    def test_parse_reads_the_era(self):
+        self.assertEqual(self.ad.parse('BC, Year 44, Day 74'), (-44, 74, None))
+        self.assertEqual(self.ad.parse('AD, Year 44, Day 74, 12:00'), (44, 74, '12:00'))
+        self.assertEqual(self.sw.parse('BBY, Year 0, Day 35')[:2], (0, 35))
+        self.assertEqual(self.sw.parse('ABY, Year 0, Day 35')[:2], (0, 35))  # 0 BBY and 0 ABY are one year
+
+    def test_parse_rejects_bad_years(self):
+        for bad in ('Year 44, Day 74',          # which era?
+                    'BC, Year 0, Day 1',        # no year 0 unless year_zero
+                    'AD, Year 0, Day 1'):
+            with self.assertRaises(ct.CalendarError, msg=bad):
+                self.ad.parse(bad)
+
+    def test_year_numbers_count_down_toward_the_epoch(self):
+        # 2 BC, Day 1 + 365 days = 1 BC, Day 1; + 365 more = AD 1, Day 1
+        e = self.ad.to_elapsed(-2, 1)
+        self.assertEqual(self.ad.to_date(e + 365), (-1, 1))
+        self.assertEqual(self.ad.to_date(e + 730), (1, 1))
+
+    def test_state_check_accepts_either_era(self):
+        self.assertEqual(self.ad.check_state('**Time:** BC, Year 44, Day 74 — the Ides\n'), [])
+        self.assertEqual(self.ad.check_state('**Time:** AD, Year 9, Day 250\n'), [])
+        self.assertTrue(self.ad.check_state('**Time:** Year 9, Day 250\n'))
+
+    def test_one_sided_calendar_still_refuses_before_epoch(self):
+        with self.assertRaises(ct.CalendarError):
+            ct.Calendar({}).to_date(-1)
+        with self.assertRaises(ct.CalendarError):
+            ct.Calendar({}).to_elapsed(0, 1)
+
+    def test_bad_before_era_config_rejected(self):
+        for bad in ({'before_era': 'BC'},                       # needs era
+                    {'era': 'AD', 'before_era': 'AD'},
+                    {'era': 'AD', 'before_era': 'B,C'},
+                    {'year_zero': True},                         # needs before_era
+                    {'era': 'AD', 'before_era': 'BC', 'year_zero': 'yes'}):
+            with self.assertRaises(ct.CalendarError, msg=bad):
+                ct.Calendar(bad)
+
+
 if __name__ == '__main__':
     unittest.main()

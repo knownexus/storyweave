@@ -4,7 +4,13 @@
 Format: "<era>, Year N, Day N, HH:MM <zone>" (era, zone and the time are configurable/optional).
 Elapsed day 0 is Year 1, Day 1; years have `days_per_year` 24-hour days.
 
+With `before_era` set (BC, BBY), negative elapsed days are years before the epoch, numbered
+downward: elapsed day -1 is "BC, Year 1, Day <days_per_year>". Days still run forward within a
+year. `year_zero: true` puts a Year 0 between the eras (Star Wars' 0 BBY = 0 ABY), written with
+`before_era`. In code such years are negative (1 BC is -1) and year 0 is 0.
+
   python control/tools/calendar_tool.py --elapsed 6228          # elapsed days -> date
+  python control/tools/calendar_tool.py --date "BBY, Year 19, Day 1" --add 400
   python control/tools/calendar_tool.py --date "Year 18, Day 109" [--add 3]
   python control/tools/calendar_tool.py --check [--canon ID]    # state Time line uses the format
 """
@@ -21,7 +27,8 @@ except ImportError:
     yaml = None
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULTS = {"era": None, "zone": None, "year_word": "Year", "day_word": "Day", "days_per_year": 360}
+DEFAULTS = {"era": None, "before_era": None, "year_zero": False, "zone": None,
+            "year_word": "Year", "day_word": "Day", "days_per_year": 360}
 WORD = re.compile(r"[A-Za-z][A-Za-z ]*")
 
 
@@ -41,15 +48,26 @@ class Calendar:
         for key in ("year_word", "day_word"):
             if not isinstance(cfg[key], str) or not WORD.fullmatch(cfg[key]):
                 raise CalendarError(f"{key} must be letters and spaces")
-        for key in ("era", "zone"):
+        for key in ("era", "before_era", "zone"):
             if cfg[key] is not None and (not isinstance(cfg[key], str) or not cfg[key].strip() or "," in cfg[key]):
                 raise CalendarError(f"{key} must be null or a non-empty string without commas")
         if cfg["year_word"].lower() == cfg["day_word"].lower():
             raise CalendarError("year_word and day_word must differ")
-        self.era, self.zone = cfg["era"], cfg["zone"]
+        if not isinstance(cfg["year_zero"], bool):
+            raise CalendarError("year_zero must be true or false")
+        if cfg["before_era"] is not None:
+            if cfg["era"] is None:
+                raise CalendarError("before_era needs era (the label for years from Year 1 on)")
+            if cfg["before_era"].lower() == cfg["era"].lower():
+                raise CalendarError("era and before_era must differ")
+        elif cfg["year_zero"]:
+            raise CalendarError("year_zero needs before_era")
+        self.era, self.before_era, self.year_zero, self.zone = cfg["era"], cfg["before_era"], cfg["year_zero"], cfg["zone"]
         self.year_word, self.day_word, self.days = cfg["year_word"], cfg["day_word"], days
+        # A two-sided calendar reads the era in front of the year to know which way the year counts.
+        eras = (rf"(?:({re.escape(self.era)}|{re.escape(self.before_era)}), )?" if self.before_era else "")
         self.pattern = re.compile(
-            rf"{re.escape(self.year_word)} (\d+), {re.escape(self.day_word)} (\d+)"
+            eras + rf"{re.escape(self.year_word)} (\d+), {re.escape(self.day_word)} (\d+)"
             + (rf"(?:, (?:about )?(\d{{1,2}}):(\d{{2}})(?: {re.escape(self.zone)})?)?" if self.zone else
                r"(?:, (?:about )?(\d{1,2}):(\d{2}))?"))
 
@@ -65,28 +83,42 @@ class Calendar:
         return cls(section)
 
     def to_date(self, elapsed: int) -> tuple[int, int]:
-        if elapsed < 0:
-            raise CalendarError("elapsed days must be >= 0")
-        return elapsed // self.days + 1, elapsed % self.days + 1
+        """(year, day). Years before the epoch are negative (1 BC is -1); Year 0 only with year_zero."""
+        if elapsed < 0 and not self.before_era:
+            raise CalendarError("elapsed days must be >= 0 (set before_era to count years before Year 1)")
+        q, r = divmod(elapsed, self.days)
+        return (q + 1 if q >= 0 or self.year_zero else q), r + 1
 
     def to_elapsed(self, year: int, day: int) -> int:
-        if year < 1 or not 1 <= day <= self.days:
+        if (year < 1 and not self.before_era) or (year == 0 and not self.year_zero) or not 1 <= day <= self.days:
             raise CalendarError(f"invalid date {self.year_word} {year}, {self.day_word} {day}")
-        return (year - 1) * self.days + (day - 1)
+        q = year - 1 if year > 0 or self.year_zero else year
+        return q * self.days + (day - 1)
 
     def fmt(self, year: int, day: int, time: str | None = None) -> str:
-        out = (f"{self.era}, " if self.era else "") + f"{self.year_word} {year}, {self.day_word} {day}"
+        era = self.before_era if self.before_era and year <= 0 else self.era
+        out = (f"{era}, " if era else "") + f"{self.year_word} {abs(year)}, {self.day_word} {day}"
         return out + (f", {time}" + (f" {self.zone}" if self.zone else "") if time else "")
 
     def parse(self, text: str) -> tuple[int, int, str | None]:
         m = self.pattern.search(text)
         if not m:
             raise CalendarError(f"no '{self.year_word} N, {self.day_word} N' date in: {text!r}")
-        year, day = int(m.group(1)), int(m.group(2))
+        if self.before_era:
+            era, (year, day, hh, mm) = m.group(1), m.groups()[1:]
+            if era is None:
+                raise CalendarError(f"date must name the era {self.era!r} or {self.before_era!r}: {text!r}")
+            year = -int(year) if era == self.before_era else int(year)
+        else:
+            year, day, hh, mm = m.groups()
+            year = int(year)
+        day = int(day)
+        if year == 0 and not self.year_zero:
+            raise CalendarError(f"there is no {self.year_word} 0 (set year_zero to allow it)")
         self.to_elapsed(year, day)
         time = None
-        if m.group(3) is not None:
-            hh, mm = int(m.group(3)), int(m.group(4))
+        if hh is not None:
+            hh, mm = int(hh), int(mm)
             if hh > 23 or mm > 59:
                 raise CalendarError(f"invalid time {hh}:{mm:02d}")
             time = f"{hh:02d}:{mm:02d}"
@@ -99,7 +131,9 @@ class Calendar:
         if "TODO" in line:  # a freshly scaffolded canon has not set its time yet
             return []
         shape = f"'{self.fmt(1, 1, '00:00' if self.zone else None)}'".replace("Year 1", f"{self.year_word} N")
-        if self.era and self.era not in line:
+        if self.before_era and self.era not in line and self.before_era not in line:
+            return [f"state **Time:** line must name the era {self.era!r} or {self.before_era!r} (expected {shape})"]
+        if self.era and not self.before_era and self.era not in line:
             return [f"state **Time:** line must name the era {self.era!r} (expected {shape})"]
         if self.zone and f" {self.zone}" not in line:
             return [f"state **Time:** line must carry a time and zone (expected {shape})"]
@@ -112,7 +146,7 @@ class Calendar:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--elapsed", type=int, help="days since the epoch (0 = Year 1, Day 1)")
+    ap.add_argument("--elapsed", type=int, help="days since the epoch (0 = Year 1, Day 1; negative needs before_era)")
     ap.add_argument("--date", help='a date such as "Year 18, Day 109, 20:00"')
     ap.add_argument("--add", type=int, default=0, help="days to add (negative to subtract)")
     ap.add_argument("--check", action="store_true", help="check the state's Time line")

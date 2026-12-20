@@ -46,7 +46,7 @@ Use the character's registry name. A character with no record is simply unrecord
 
 All config is optional and read at the pinned commit.
 
-- `config/calendar.yaml`: era, year and day words, `days_per_year`, and a `zone` if your Time lines carry a clock time. Check with `python3 control/tools/calendar_tool.py --check`.
+- `config/calendar.yaml`: era (plus `before_era` such as BC or BBY if dates run before Year 1), year and day words, `days_per_year`, and a `zone` if your Time lines carry a clock time. Check with `python3 control/tools/calendar_tool.py --check`.
 - `config/voice.yaml`: per-character `marker`, `no_marker`, `swears`, `banned_phrases`; `aliases` and `leak_terms` for cover identities. See `docs/examples/voice.yaml`.
 - `config/knowledge.yaml`: `sources` files, `player_characters` (the characters the owner plays: drafts must never speak for them), `skip_headings`. See `docs/examples/knowledge.yaml`.
 - `control/00b_Project_Instructions_and_Session_Rules.md`: the session rules. Adjust the wording to your story, keep the numbered sections.

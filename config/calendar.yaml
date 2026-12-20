@@ -2,6 +2,8 @@
 # Elapsed day 0 is Year 1, Day 1. Display: "<era>, <year_word> N, <day_word> N[, HH:MM <zone>]".
 calendar:
   era: null              # e.g. "3rd Age"; shown first when set
+  before_era: null       # e.g. "BC" or "BBY" (needs era: "AD"/"ABY"): years before Year 1 count down under it
+  year_zero: false       # true puts a Year 0 between the eras, written with before_era (Star Wars: 0 BBY)
   zone: null             # e.g. "UTC" or "MST"; when set, state Time lines must carry HH:MM <zone>
   year_word: Year
   day_word: Day
