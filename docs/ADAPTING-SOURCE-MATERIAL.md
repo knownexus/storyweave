@@ -111,12 +111,12 @@ A franchise can be thousands of pages. You do not need all of it.
 
 ### Calendar mapping
 
-`config/calendar.yaml` counts forward from `Year 1, Day 1` with a fixed `days_per_year` and has **no months and no year 0, and cannot go before Year 1**. Source dating rarely fits, so map it once and record the mapping in the glossary's adaptation contract.
+`config/calendar.yaml` counts from `Year 1, Day 1` with a fixed `days_per_year` and has **no months**. By default it cannot go before Year 1; set `before_era` to count years down before it. Source dating rarely fits exactly, so map it once and record the mapping in the glossary's adaptation contract.
 
 - **Forward-counting eras** (Tolkien's Third Age) map directly: `era: Third Age`, `days_per_year: 365`, and `Third Age, Year 3018, Day 270` works as written. Month names stay in prose; keep a month-to-day table in the glossary.
-- **Two-sided eras** (Star Wars BBY/ABY, BC/AD) must count forward from an epoch **earlier than any date you need**. Choose Year 1 = *N* BBY, then BBY *b* is `Year N − b + 1` and ABY *a* is `Year N + a` (there is no year 0 in BBY/ABY, so 1 BBY is followed by 1 ABY). With Year 1 = 10 BBY, 3 ABY is Year 13. Write the formula in the contract and use `Year N` in the `**Time:**` line.
+- **Two-sided eras** (BC/AD, Star Wars BBY/ABY) map directly: `era: AD`, `before_era: BC`. Years before the epoch count down, so `BC, Year 44, Day 74` is followed a year later by `BC, Year 43, Day 74`, and the day after `BC, Year 1, Day 365` is `AD, Year 1, Day 1`. Days still count up within a year. BC/AD has no year 0. Star Wars dating does: 0 BBY and 0 ABY are the same year (the Battle of Yavin), so also set `year_zero: true`. That year is written `BBY, Year 0`, and `ABY, Year 0` is read as the same year. A `**Time:**` line must then name one of the two eras.
 - **Year-only sources** give no day-of-year. Use a convention (for example Day 1 means "date known only to the year") and say so in the contract. Do not invent day numbers for source events.
-- **Check it.** After setting the config, run `python3 control/tools/calendar_tool.py --date "Year 13, Day 100"` and `--check --canon <ID>`.
+- **Check it.** After setting the config, run `python3 control/tools/calendar_tool.py --date "Year 13, Day 100"` (two-sided: `--date "BBY, Year 19, Day 1" --add 400`) and `--check --canon <ID>`.
 
 ### Voice and knowledge config
 
