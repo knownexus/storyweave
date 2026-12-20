@@ -58,7 +58,8 @@ export async function handleRpc(rpc, { env = {}, fetcher = fetch } = {}) {
 export function errorResult(toolName, e) {
   const request_id = crypto.randomUUID().slice(0, 8);
   if (e instanceof StoryError) {
-    console.error(JSON.stringify({ request_id, tool: toolName, code: e.code, retryable: e.retryable === true }));
+    // e.diagnostic (failed GitHub writes) is sanitized at construction and logged only, never returned.
+    console.error(JSON.stringify({ request_id, tool: toolName, code: e.code, retryable: e.retryable === true, ...(e.diagnostic ? { github: e.diagnostic } : {}) }));
     return {
       status: 'ERROR', code: e.code, message: e.message, retryable: e.retryable === true,
       ...(e.retry_after_s !== undefined ? { retry_after_s: e.retry_after_s } : {}),

@@ -23,6 +23,6 @@ Only when the owner asks ("save this", "capture the transcript"{{COMMAND_HINT}})
 | `NOOP` | Everything was already captured. Say so. |
 | `ALREADY_CAPTURED` | This `request_id` was saved earlier as the returned capture. Report that capture; nothing new was written. |
 | error `WRITES_DISABLED` | The server has writes off. Nothing was written. |
-| error `CAPTURE_UNVERIFIED`, `CAPTURE_CONFLICT`, `GITHUB_WRITE_DENIED` | Not saved. Report the code; do not claim success and do not loop. |
+| error `CAPTURE_UNVERIFIED`, `CAPTURE_CONFLICT`, `GITHUB_WRITE_DENIED`, `GITHUB_WRITE_BLOCKED` | Not saved. Report the code, `details.reason` and `request_id`; do not claim success and do not loop. `GITHUB_WRITE_BLOCKED` means a branch protection rule or ruleset refused the write: never try to work around it. |
 
 Never claim a save succeeded unless the result says `CAPTURED` and `verified: true`.
