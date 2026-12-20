@@ -1,29 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { handleRpc } from '../src/rpc.mjs';
 import { fakeGithub } from './fake-github.mjs';
+import { exampleRepoFiles, ROOT } from './example-repo.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const ENV = { STORYWEAVE_REPO: 'o/n', GITHUB_TOKEN: 'ghp_read', GITHUB_WRITE_TOKEN: 'ghp_write', STORYWEAVE_CHECKPOINT_WRITES: 'enabled' };
 
 function repoFiles() {
-  const files = {};
-  const walk = (dir) => {
-    for (const name of readdirSync(join(ROOT, dir))) {
-      const rel = `${dir}/${name}`;
-      if (name === '__pycache__' || name === '.gitkeep') continue;
-      if (statSync(join(ROOT, rel)).isDirectory()) walk(rel);
-      else files[rel] = readFileSync(join(ROOT, rel), 'utf8');
-    }
-  };
-  for (const d of ['control', 'canons']) walk(d);
-  files['config/voice.yaml'] = readFileSync(join(ROOT, 'docs/examples/voice.yaml'), 'utf8');
-  files['config/knowledge.yaml'] = readFileSync(join(ROOT, 'docs/examples/knowledge.yaml'), 'utf8');
-  return files;
+  return exampleRepoFiles();
 }
 const call = async (g, name, args = {}) => (await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: name === 'save_checkpoint' ? args : { canon: 'EXAMPLE', ...args } } }, { env: ENV, fetcher: g.fetcher })).result.structuredContent;
 

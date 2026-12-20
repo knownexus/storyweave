@@ -1,0 +1,93 @@
+{
+  "schema": "storyweave-scene-registry/v1",
+  "canon": "EXAMPLE",
+  "scene": {
+    "checkpoint": "EX-CP-20260302-001",
+    "location_id": "LOC-kitchen",
+    "present": [
+      "CHR-ada",
+      "CHR-bram"
+    ],
+    "endpoint": "TX-EX-20260302-001#0004"
+  },
+  "locations": [
+    {
+      "id": "LOC-grey-point",
+      "name": "Grey Point Lighthouse",
+      "aliases": [
+        "the lighthouse",
+        "Grey Point"
+      ],
+      "parent": null,
+      "kind": "building",
+      "status": "established",
+      "source": "EX-CP-20260302-001",
+      "note": "",
+      "path": "Grey Point Lighthouse"
+    },
+    {
+      "id": "LOC-kitchen",
+      "name": "Lighthouse Kitchen",
+      "aliases": [
+        "the kitchen"
+      ],
+      "parent": "LOC-grey-point",
+      "kind": "room",
+      "status": "established",
+      "source": "EX-CP-20260302-001",
+      "note": "",
+      "path": "Grey Point Lighthouse > Lighthouse Kitchen"
+    },
+    {
+      "id": "LOC-lamp-room",
+      "name": "Lamp Room",
+      "aliases": [
+        "the lamp room"
+      ],
+      "parent": "LOC-grey-point",
+      "kind": "room",
+      "status": "established",
+      "source": "EX-CP-20260302-001",
+      "note": "",
+      "path": "Grey Point Lighthouse > Lamp Room"
+    },
+    {
+      "id": "LOC-greywater",
+      "name": "Greywater Harbour",
+      "aliases": [
+        "Greywater",
+        "the harbour"
+      ],
+      "parent": null,
+      "kind": "place",
+      "status": "established",
+      "source": "EX-CP-20260302-001",
+      "note": "",
+      "path": "Greywater Harbour"
+    }
+  ],
+  "characters": [
+    {
+      "id": "CHR-ada",
+      "name": "Ada Vale",
+      "aliases": [
+        "Ada"
+      ],
+      "sheet": "01_Character_Bible.md"
+    },
+    {
+      "id": "CHR-bram",
+      "name": "Bram",
+      "aliases": [],
+      "sheet": "01_Character_Bible.md"
+    },
+    {
+      "id": "CHR-cole",
+      "name": "Cole",
+      "aliases": [
+        "the harbour master"
+      ],
+      "sheet": "01_Character_Bible.md"
+    }
+  ]
+}
