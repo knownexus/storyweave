@@ -1,5 +1,6 @@
 import { fail } from './errors.mjs';
 import { request } from './github.mjs';
+import { writeFailure } from './github-failure.mjs';
 
 const encoder = new TextEncoder();
 
@@ -43,7 +44,8 @@ export async function open(config, purpose, token) {
 }
 
 /**
- * One authenticated GitHub mutation. 409/422 -> WRITE_CONFLICT; callers decide what that means.
+ * One authenticated GitHub mutation. 409/422 -> WRITE_CONFLICT (callers decide what that means),
+ * except a branch protection or ruleset rejection -> GITHUB_WRITE_BLOCKED; see github-failure.mjs.
  * Creating git blobs, trees and commits is safe to repeat (nothing is reachable until the ref
  * moves), so those retry; a ref update or contents PUT is sent once, and a lost answer becomes
  * WRITE_OUTCOME_UNKNOWN for the caller to resolve by re-reading.
@@ -57,10 +59,8 @@ export async function mutate(config, fetcher, path, method, body) {
     if (repeatable) throw e;
     fail('WRITE_OUTCOME_UNKNOWN', 'GitHub did not answer the write; its outcome is unknown until the branch is re-read.');
   }
-  if (r.status === 409 || r.status === 422) fail('WRITE_CONFLICT', 'GitHub rejected the write because the target changed or already exists.');
-  if (r.status === 401) fail('GITHUB_AUTH_FAILED', 'GitHub rejected the write token.');
-  if (r.status === 403 || r.status === 404) fail('GITHUB_WRITE_DENIED', 'The token cannot write to the canon repository (needs Contents read/write).');
-  if (!r.ok) fail('GITHUB_UNAVAILABLE', `GitHub write failed (${r.status}).`);
+  // 409/422 stay WRITE_CONFLICT unless GitHub names a protection rule (then GITHUB_WRITE_BLOCKED).
+  if (!r.ok) throw await writeFailure(config, r, { method, endpoint: path });
   return r.json();
 }
 

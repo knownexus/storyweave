@@ -1,6 +1,7 @@
 import { fail } from './errors.mjs';
 import { request } from './github.mjs';
 import { toBase64 } from './write.mjs';
+import { writeFailure } from './github-failure.mjs';
 import { openCanon } from './scene.mjs';
 import { Snapshot, sha256 } from './snapshot.mjs';
 
@@ -100,10 +101,12 @@ export async function createFile(config, fetcher, path, text, message) {
       if (landed) return landed;
       continue;
     }
-    if (r.status === 422 || r.status === 409) return { exists: true };
-    if (r.status === 401) fail('GITHUB_AUTH_FAILED', 'GitHub rejected the write token.');
-    if (r.status === 403 || r.status === 404) fail('GITHUB_WRITE_DENIED', 'The token cannot write to the canon repository (needs Contents read/write).');
-    if (!r.ok) fail('GITHUB_UNAVAILABLE', `GitHub write failed (${r.status}).`, undefined, { retryable: r.status >= 500 });
+    if (!r.ok) {
+      const error = await writeFailure(config, r, { method: 'PUT', endpoint: `contents/${encoded}`, retryable5xx: true });
+      // A plain 409/422 means another writer took this path; a protection rule is not that.
+      if (error.code === 'WRITE_CONFLICT') return { exists: true };
+      throw error;
+    }
     const body = await r.json();
     return { exists: false, commit_sha: body.commit?.sha, blob_sha: body.content?.sha };
   }
