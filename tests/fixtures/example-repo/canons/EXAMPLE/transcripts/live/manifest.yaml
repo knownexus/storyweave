@@ -1,0 +1,18 @@
+# Derived from the CAP-* files by control/tools/import_live_transcript_captures.py
+# (.github/workflows/import_transcripts.yml). Never edit by hand; /transcript only reads it.
+schema: storyweave-live-capture-manifest/v2
+canon: EXAMPLE
+capture_root: canons/EXAMPLE/transcripts/live/captures
+next_sequence: 2
+total_captures: 1
+total_messages: 4
+last_capture:
+  id: CAP-EX-20260302-000001
+  path: canons/EXAMPLE/transcripts/live/captures/CAP-EX-20260302-000001.md
+  sha256: 9454754afb38768c2728273331e85796e6d198f1855ab3a1f185cd15df00869c
+  message_count: 4
+  overlap_with_previous: 0
+last_message:
+  role: ASSISTANT
+  starts: "Bram studies the brass wire coiled on the table and says nothing more. Down the passage, the lamp room door creaks in the wind."
+  ends: "Bram studies the brass wire coiled on the table and says nothing more. Down the passage, the lamp room door creaks in the wind."

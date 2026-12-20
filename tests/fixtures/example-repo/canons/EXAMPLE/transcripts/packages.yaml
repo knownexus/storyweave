@@ -1,0 +1,9 @@
+schema: storyweave-transcript-package-index/v1
+canon: EXAMPLE
+package_root: transcripts/sessions
+packages:
+  - order: 001
+    id: TX-EX-20260302-001
+    date: 2026-03-02
+    manifest: transcripts/sessions/2026-03-02/TX-EX-20260302-001/manifest.yaml
+    semantic_index: pending

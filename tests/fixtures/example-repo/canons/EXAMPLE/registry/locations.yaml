@@ -1,0 +1,34 @@
+# Location registry. Regenerate lookups with control/tools/scene_registry.py --write
+locations:
+  - id: LOC-grey-point
+    name: Grey Point Lighthouse
+    aliases: [the lighthouse, Grey Point]
+    parent: null
+    kind: building
+    status: established
+    source: EX-CP-20260302-001
+    note: ""
+  - id: LOC-kitchen
+    name: Lighthouse Kitchen
+    aliases: [the kitchen]
+    parent: LOC-grey-point
+    kind: room
+    status: established
+    source: EX-CP-20260302-001
+    note: ""
+  - id: LOC-lamp-room
+    name: Lamp Room
+    aliases: [the lamp room]
+    parent: LOC-grey-point
+    kind: room
+    status: established
+    source: EX-CP-20260302-001
+    note: ""
+  - id: LOC-greywater
+    name: Greywater Harbour
+    aliases: [Greywater, the harbour]
+    parent: null
+    kind: place
+    status: established
+    source: EX-CP-20260302-001
+    note: ""

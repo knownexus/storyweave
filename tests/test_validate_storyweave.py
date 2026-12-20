@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# From the test fixture, not canons/EXAMPLE, which a story repo may delete.
+EXAMPLE_PLOT_POINTS = ROOT / 'tests/fixtures/example-repo/canons/EXAMPLE/13_PLOT_POINTS.md'
 spec = importlib.util.spec_from_file_location('validate_storyweave', ROOT / 'scripts/validate_storyweave.py')
 vs = importlib.util.module_from_spec(spec)
 sys.modules['validate_storyweave'] = vs
@@ -127,7 +129,7 @@ class ValidateTests(unittest.TestCase):
         self.assertTrue(self.has('guided.tense'))
 
     def test_plot_header_heading_is_opaque(self):
-        text = (ROOT / 'canons/EXAMPLE/13_PLOT_POINTS.md').read_text()
+        text = (EXAMPLE_PLOT_POINTS).read_text()
         self.plot_file().write_text(text.replace('---\n\n## PP-001', '## Notes\n\nhi\n\n---\n\n## PP-001', 1))
         self.assertEqual(self.errors(), [])
 
@@ -138,11 +140,11 @@ class ValidateTests(unittest.TestCase):
         self.assertEqual(self.errors(), [])
 
     def test_example_plot_points_are_valid(self):
-        shutil.copy(ROOT / 'canons/EXAMPLE/13_PLOT_POINTS.md', self.plot_file())
+        shutil.copy(EXAMPLE_PLOT_POINTS, self.plot_file())
         self.assertEqual(self.errors(), [])
 
     def test_plot_point_problems(self):
-        text = (ROOT / 'canons/EXAMPLE/13_PLOT_POINTS.md').read_text()
+        text = (EXAMPLE_PLOT_POINTS).read_text()
         self.plot_file().write_text(text + '\n## PP-001 — Dup\n\n- **Type:** upcoming\n- **Status:** OPEN\n')
         self.assertTrue(self.has('duplicate plot point PP-001'))
         self.plot_file().write_text(text.replace('**Status:** OPEN', '**Status:** BOGUS', 1))

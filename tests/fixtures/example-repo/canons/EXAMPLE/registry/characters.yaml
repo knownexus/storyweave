@@ -1,0 +1,13 @@
+characters:
+  - id: CHR-ada
+    name: Ada Vale
+    aliases: [Ada]
+    sheet: 01_Character_Bible.md
+  - id: CHR-bram
+    name: Bram
+    aliases: []
+    sheet: 01_Character_Bible.md
+  - id: CHR-cole
+    name: Cole
+    aliases: [the harbour master]
+    sheet: 01_Character_Bible.md
