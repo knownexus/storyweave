@@ -1,4 +1,6 @@
 import importlib.util
+import itertools
+import re
 import shutil
 import subprocess
 import sys
@@ -51,11 +53,36 @@ class ValidateTests(unittest.TestCase):
 
     def test_checkpoint_must_be_in_ledger_once_real(self):
         state = self.tmp / 'canons/MAIN/00_CURRENT_STATE.md'
-        state.write_text(state.read_text().replace('MN-CP-YYYYMMDD-001', 'MN-CP-20260101-001'))
-        self.assertTrue(self.has('not represented in its live ledger'))
         ledger = self.tmp / 'canons/MAIN/11_LIVE_SESSION_LEDGER.md'
-        ledger.write_text(ledger.read_text() + '\n## MN-CP-20260101-001\n')
-        self.assertFalse(self.has('not represented'))
+        state_text = state.read_text(encoding='utf-8')
+        ledger_text = ledger.read_text(encoding='utf-8')
+        header = re.compile(r'^(\*\*Current checkpoint:\*\*[ 	]*`)[^`\r\n]+(`)', re.M)
+
+        def with_checkpoint(text, checkpoint):
+            replaced, count = header.subn(
+                lambda match: f'{match[1]}{checkpoint}{match[2]}', text)
+            self.assertEqual(count, 1, 'expected one current checkpoint header')
+            return replaced
+
+        # Test both the checkout's actual state and an already-populated ledger.
+        populated, missing = itertools.islice(
+            (f'MN-CP-20990101-{n:03d}' for n in itertools.count(1)
+             if f'MN-CP-20990101-{n:03d}' not in ledger_text), 2)
+        for layout, start_state, start_ledger in (
+            ('as checked out', state_text, ledger_text),
+            ('populated', with_checkpoint(state_text, populated),
+             ledger_text + f'\n## {populated}\n'),
+        ):
+            with self.subTest(layout=layout):
+                state.write_text(start_state, encoding='utf-8')
+                ledger.write_text(start_ledger, encoding='utf-8')
+                self.assertEqual(self.errors(), [])
+                state.write_text(with_checkpoint(start_state, missing), encoding='utf-8')
+                self.assertEqual(self.errors(), [
+                    f'MAIN current checkpoint {missing} is not represented in its live ledger',
+                ])
+                ledger.write_text(start_ledger + f'\n## {missing}\n', encoding='utf-8')
+                self.assertEqual(self.errors(), [])
 
     def test_registry_problems(self):
         reg = self.tmp / 'control/branch_registry.yaml'
