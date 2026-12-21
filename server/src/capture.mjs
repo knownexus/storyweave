@@ -14,6 +14,11 @@ const BATCH = 4;
 const REQUEST_ID = /^[A-Za-z0-9._:-]{8,64}$/;
 const MAX_MESSAGES = 200;
 const encode = (s) => new TextEncoder().encode(s);
+// Truncation guard: a tail whose assistant replies were cut to their first line (as an assistant
+// retyping a long chat into a tool call tends to do) is refused rather than saved as "exact".
+const TRUNCATION_MIN_REPLIES = 6;
+const TRUNCATION_SINGLE_LINE_SHARE = 0.8;
+const TRUNCATION_MEDIAN_CHARS = 200;
 
 /** Split `### USER` / `### ASSISTANT` blocks exactly as control/tools/live_transcript_capture.py does. */
 export function splitMessages(data) {
@@ -52,6 +57,36 @@ export function messagesFromTail(tail) {
     if (!body.trim()) fail('TAIL_INVALID', `Message ${i + 1} is empty.`);
     return { role: role.toUpperCase(), body };
   });
+}
+
+/**
+ * Shape of the assistant replies in a tail: how many, the share that are a single line, the median
+ * length. Full roleplay replies are multi-paragraph; a tail where nearly all are one short line was
+ * almost certainly shortened before it reached the server.
+ */
+export function replyShape(messages) {
+  const replies = messages.filter((m) => m.role === 'ASSISTANT').map((m) => m.body.trim());
+  if (!replies.length) return { replies: 0, single_line_share: 0, median_chars: 0 };
+  const lengths = replies.map((b) => [...b].length).sort((a, b) => a - b);
+  const mid = lengths.length >> 1;
+  const median = lengths.length % 2 ? lengths[mid] : Math.round((lengths[mid - 1] + lengths[mid]) / 2);
+  const single = replies.filter((b) => !/\n/.test(b)).length;
+  return { replies: replies.length, single_line_share: Math.round((single / replies.length) * 100) / 100, median_chars: median };
+}
+
+/** Refuse a tail that looks truncated, unless the owner has confirmed the replies really were that short. */
+export function checkNotTruncated(messages, ownerConfirmed = false) {
+  const shape = replyShape(messages);
+  if (ownerConfirmed || shape.replies < TRUNCATION_MIN_REPLIES) return shape;
+  if (shape.single_line_share >= TRUNCATION_SINGLE_LINE_SHARE && shape.median_chars < TRUNCATION_MEDIAN_CHARS) {
+    fail('TAIL_TRUNCATED',
+      `Nothing was written: ${Math.round(shape.single_line_share * 100)}% of the ${shape.replies} assistant replies are a single line (median ${shape.median_chars} characters), ` +
+      'which means they were shortened. Send every message complete and verbatim. If the chat is too long for one call, capture it in several ' +
+      'consecutive calls (each starting with the last two messages already saved) instead of shortening anything. ' +
+      'Only if the owner confirms the replies really were that short, pass owner_confirmed_short_replies: true.',
+      { reply_shape: shape });
+  }
+  return shape;
 }
 
 /** Parse one committed capture (header + messages); throws CAPTURE_INVALID if it is not a valid v2 capture. */
@@ -180,6 +215,7 @@ export async function captureVisibleTail(config, fetcher, args) {
   const overlap = longestProvenOverlap(recent, fps);
   const fresh = messages.slice(overlap);
   if (!fresh.length) return { status: 'NOOP', canon: canon.id, grounding_sha: snapshot.sha, overlap, message_count: 0, message: 'No new messages: the visible tail is already captured.' };
+  checkNotTruncated(fresh, args.owner_confirmed_short_replies === true);
 
   const retired = await snapshot.optional(`${root.replace(/\/captures$/, '')}/retired.yaml`);
   const retiredThrough = Number(/^retired_through_sequence:\s*(\d+)\s*$/m.exec(retired?.text ?? '')?.[1] ?? 0);

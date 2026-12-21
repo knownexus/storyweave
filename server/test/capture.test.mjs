@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { handleRpc } from '../src/rpc.mjs';
-import { captureId, fingerprint, longestProvenOverlap, messagesFromTail, parseCapture, renderCapture, renderMessages, splitMessages } from '../src/capture.mjs';
+import { captureId, checkNotTruncated, fingerprint, replyShape, longestProvenOverlap, messagesFromTail, parseCapture, renderCapture, renderMessages, splitMessages } from '../src/capture.mjs';
 import { FILES, CAP1 } from './fake-github.mjs';
 import { fakeGithub } from './fake-github.mjs';
 
@@ -152,4 +152,33 @@ test('a repeated request_id is reported as already captured, even if the tail wa
   assert.equal(again.v.capture_id, first.v.capture_id);
   assert.equal(again.g.puts.written.length, 0, 'nothing written twice');
   assert.equal((await capture({ visible_tail: tail('x'), request_id: 'bad id!' })).v.code, 'ARGUMENT_INVALID');
+});
+
+const pairs = (n, reply) => tail(...OLD, ...Array.from({ length: n * 2 }, (_, i) => (i % 2 ? reply(i) : `*I step forward ${i}*`)));
+const firstLines = (i) => `Master Tal retrieves sphere ${i} from the cabinet.`;
+const full = (i) => `Master Tal retrieves sphere ${i} from the cabinet.\n\n"Again," he says, watching you closely.`;
+
+test('reply shape: full replies pass, first-line-only replies are refused', () => {
+  const msgs = (fn) => messagesFromTail(pairs(8, fn));
+  assert.ok(replyShape(msgs(full)).single_line_share < 0.3, 'only the two short seed replies are single lines');
+  assert.equal(replyShape(msgs(firstLines)).single_line_share, 1);
+  assert.doesNotThrow(() => checkNotTruncated(msgs(full)));
+  assert.throws(() => checkNotTruncated(msgs(firstLines)), { code: 'TAIL_TRUNCATED' });
+  assert.doesNotThrow(() => checkNotTruncated(msgs(firstLines), true), 'the owner can confirm genuinely short replies');
+  assert.doesNotThrow(() => checkNotTruncated(messagesFromTail(pairs(3, firstLines))), 'too few replies to judge');
+  const long = (i) => `${'A long single paragraph of narration without any line break. '.repeat(5)}${i}`;
+  assert.doesNotThrow(() => checkNotTruncated(messagesFromTail(pairs(8, long))), 'long single-paragraph replies are not truncation');
+});
+
+test('a truncated tail is refused before anything is written, in a dry run too', async () => {
+  for (const apply of [false, true]) {
+    const { v, g } = await capture({ visible_tail: pairs(8, firstLines), apply });
+    assert.equal(v.code, 'TAIL_TRUNCATED');
+    assert.equal(v.details.reply_shape.replies, 8, 'judged on new messages only, after overlap');
+    assert.equal(g.puts.written.length, 0);
+  }
+  const ok = (await capture({ visible_tail: pairs(8, full), apply: true })).v;
+  assert.equal(ok.status, 'CAPTURED');
+  const confirmed = (await capture({ visible_tail: pairs(8, firstLines), apply: true, owner_confirmed_short_replies: true })).v;
+  assert.equal(confirmed.status, 'CAPTURED');
 });

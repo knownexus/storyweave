@@ -12,7 +12,8 @@ const run = async (args, env = WRITES) => {
   const r = await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'advance_transcript', arguments: { enabled: true, active_rp: true, ...args } } }, { env, fetcher: g.fetcher });
   return { v: r.result.structuredContent, g };
 };
-const many = (n) => tail(...OLD, ...Array.from({ length: n * 2 }, (_, i) => (i % 2 ? `reply ${i}` : `turn ${i}`)));
+// Realistic replies run to several paragraphs; one-line replies are what the truncation guard refuses.
+const many = (n, reply = (i) => `reply ${i}\n\nThe room settles around you.`) => tail(...OLD, ...Array.from({ length: n * 2 }, (_, i) => (i % 2 ? reply(i) : `turn ${i}`)));
 
 test('control detection and deterministic counting', () => {
   assert.equal(isControl('((pause))'), true);
@@ -90,4 +91,13 @@ test('invalid input is rejected by the schema', async () => {
   const g = fakeGithub({ ...FILES });
   const r = await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'advance_transcript', arguments: { visible_tail: tail('a'), enabled: true } } }, { env: WRITES, fetcher: g.fetcher });
   assert.ok(r.error || r.result.isError);
+});
+
+test('a shortened tail is refused without blocking the next automatic attempt', async () => {
+  const { v, g } = await run({ visible_tail: many(9, (i) => `Kes nods ${i}.`) });
+  assert.equal(v.status, 'CAPTURE_FAILED');
+  assert.equal(v.code, 'TAIL_TRUNCATED');
+  assert.equal(v.retry_blocked_next, false);
+  assert.equal(g.puts.written.length, 0);
+  assert.notEqual(v.verified, true);
 });
