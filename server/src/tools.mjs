@@ -8,6 +8,7 @@ import { getKnowledgeContext } from './knowledge.mjs';
 import { listPlotPoints, updatePlotPoints, PP_TYPES, PP_STATUSES } from './plotpoints.mjs';
 import { saveChapter } from './chapters.mjs';
 import { prepareSync, saveSync, syncStatus } from './sync.mjs';
+import { readTranscript } from './transcripts.mjs';
 
 export const canon = { type: 'string', maxLength: 32, pattern: '^[A-Za-z0-9_-]+$', description: 'Registered canon ID, or omit to use the live registry primary.' };
 const pinned_sha = { type: 'string', pattern: '^[a-f0-9]{40}$', description: 'Optional commit from a previous get_scene_context; omit to ground at the latest head.' };
@@ -32,6 +33,24 @@ export const tools = [
       additionalProperties: false,
     },
     run: continuityLookup,
+  },
+  {
+    name: 'read_transcript',
+    description: 'READ-ONLY. Returns the exact saved wording of one transcript, message by message: a live capture (CAP-…) or an imported transcript package (TX-…), at the pinned commit. Omit id to list the captures and packages that exist and the saved endpoint. An id with a message suffix (CAP-…#0042, as saved endpoints are written) returns that message. Use last: N for the end of a transcript (for example, to find an import or checkpoint boundary), or from/to for a range. Returns whole messages up to max_chars; when complete is false, call again with from: next_from. Use this, not continuity_lookup, whenever you need complete text rather than search excerpts. Transcripts are evidence of what was said, not canon.',
+    annotations: READ_ONLY,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canon, pinned_sha,
+        id: { type: 'string', maxLength: 80, pattern: '^(?:CAP|TX)-[A-Z0-9_]+-\\d{8}-\\d{3,6}(?:#\\d{1,6})?$', description: 'Capture or package ID, optionally with #message. Omit to list.' },
+        from: { type: 'integer', minimum: 1, maximum: 1000000, description: 'First message number (1-based). Default 1.' },
+        to: { type: 'integer', minimum: 1, maximum: 1000000, description: 'Last message number. Default: the end.' },
+        last: { type: 'integer', minimum: 1, maximum: 1000, description: 'Return the final N messages instead of from/to.' },
+        max_chars: { type: 'integer', minimum: 1000, maximum: 200000, description: 'Character budget for this reply (default 60000). At least one whole message is always returned.' },
+      },
+      additionalProperties: false,
+    },
+    run: readTranscript,
   },
   {
     name: 'capture_visible_tail',

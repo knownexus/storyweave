@@ -9,6 +9,7 @@ Only when the owner explicitly asks ("checkpoint", "save the scene", `[[checkpoi
 ## Steps
 
 1. **Capture first.** Call `capture_visible_tail` with `apply: true` and keep the returned capture ID. A checkpoint must cite the newest committed capture.
+   To find the last saved message of a capture, use `read_transcript` with `last: 2` rather than search excerpts.
 2. **Read the current state.** Use `get_scene_context` for the exact current lines you will replace.
 3. **Draft the edits.** `state_edits` is a list of exact `find` / `replace` pairs, each `find` occurring exactly once in the state file. At minimum:
    - the `**Current checkpoint:**` line gets the new ID. The ID is the next number for today (`<PREFIX>-CP-<YYYYMMDD>-<NNN>`). If you guess wrong, the error returns the expected one.
@@ -18,7 +19,7 @@ Only when the owner explicitly asks ("checkpoint", "save the scene", `[[checkpoi
    Never touch the `BRANCH GUARD` or `Last complete safe-canon sync` lines.
 4. **Write the ledger entry.** `entry` has a one-line `title` and `summary`, optional `changes` and `uncertainties` (one plain line each), and `targets` (canon files the later sync should update). Record only what the visible conversation established. Put anything unsure under `uncertainties`; never invent facts.
 5. **Call `prepare_checkpoint`.** It writes nothing. Read the returned `review`: every before/after, the ledger text and the files that would change. Fix unsupported claims and prepare again.
-6. **Call `save_checkpoint`** with the unchanged `plan_token` only when the owner asked to save. Do not show or paraphrase the token.
+6. **Call `save_checkpoint`** with the unchanged `plan_token` when the owner asked for the checkpoint, including as part of a larger job they asked for ([multi-step jobs](SKILL.md#multi-step-jobs)). Do not wait for a second "go" unless the review has `uncertainties` or a claim you could not support. Do not show or paraphrase the token.
 
 ## Results
 

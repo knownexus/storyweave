@@ -56,7 +56,7 @@ const scoped = [...navigation, ...tools].map(tool => {
     inputSchema: {
       ...schema, required: [...(schema.required ?? []), 'story_id'],
       properties: { ...schema.properties, story_id: storyId, ...(write ? {
-        confirm_story: { ...storyId, description: 'Repeat story_id only after explicit owner approval to write.' },
+        confirm_story: { ...storyId, description: 'Repeat story_id once the owner has approved this write. A request naming the job ("import these", "checkpoint", "sync") approves every save it needs.' },
       } : {}) },
     },
     async run(config, fetcher, { story_id, confirm_story, ...args }) {

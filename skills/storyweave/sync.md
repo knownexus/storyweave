@@ -17,8 +17,8 @@ Only when the owner asks ("sync", "merge the ledger", `[[sync]]`{{SYNC_HINT}}). 
    - `PARTIAL` with `remaining`: some of the entry's own deltas cannot be placed yet (unclear, unsupported, or the owner wants to decide). Name exactly what remains.
    - Anything you are unsure of stays out of the edits. Uncertainty is never merged.
 6. **Prepare.** Call `prepare_sync` with a short `title`, the `entries`, the `edits` and optional `state_edits` (scene or time only; the server sets the sync lines). Fix any refusal (table below) and prepare again.
-7. **Show the owner the review**: each file's before/after, the relabels and what stays open. Correct anything unsupported.
-8. **Save** with `save_sync` and the unchanged `plan_token`, only after the owner confirms.
+7. **Show the owner the review** (in the final report, unless they asked to approve it first): each file's before/after, the relabels and what stays open. Correct anything unsupported.
+8. **Save** with `save_sync` and the unchanged `plan_token` once the owner has asked for the sync. Their request to sync (alone or as part of a larger job) is the confirmation; ask again only when the review leaves something you could not support or the owner said they want to see it first.
 9. **Report** the sync ID, commit and what stays open, only for `SAVED` with `verified: true`.
 
 ## Results
