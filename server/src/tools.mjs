@@ -54,7 +54,7 @@ export const tools = [
   },
   {
     name: 'capture_visible_tail',
-    description: 'WRITE (off unless the server sets STORYWEAVE_CHECKPOINT_WRITES=enabled). Saves the exact visible chat tail as one new immutable CAP-* file on the canonical branch, after the owner asks for a transcript save or has opted in to automatic capture. Dry run by default: pass apply: true to commit. Never paraphrase: send the visible messages verbatim. Messages already captured are dropped by proven overlap; a repeated request_id returns ALREADY_CAPTURED.',
+    description: 'WRITE (off unless the server sets STORYWEAVE_CHECKPOINT_WRITES=enabled). Saves the exact visible chat tail as one new immutable CAP-* file on the canonical branch, after the owner asks for a transcript save or has opted in to automatic capture. Dry run by default: pass apply: true to commit. Never paraphrase or shorten: send every visible message complete and verbatim; a tail whose assistant replies were cut to single lines is refused with TAIL_TRUNCATED. If the chat is too long for one call, capture it in several consecutive calls rather than shortening it. Messages already captured are dropped by proven overlap; a repeated request_id returns ALREADY_CAPTURED.',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
@@ -67,6 +67,7 @@ export const tools = [
         scene: { type: 'string', maxLength: 80, description: 'A few words naming the scene, for the commit title.' },
         request_id: { type: 'string', pattern: '^[A-Za-z0-9._:-]{8,64}$', description: 'Optional. A fresh ID per save attempt (e.g. a timestamp); reuse it when retrying after an unknown outcome, so a capture that already landed is reported as ALREADY_CAPTURED instead of saved twice.' },
         apply: { type: 'boolean', description: 'false (default): plan only. true: commit the capture.' },
+        owner_confirmed_short_replies: { type: 'boolean', description: 'Only when the owner has confirmed the assistant replies really were single short lines: skips the TAIL_TRUNCATED check. Never set it to get past the check yourself.' },
       },
       required: ['visible_tail'],
       additionalProperties: false,

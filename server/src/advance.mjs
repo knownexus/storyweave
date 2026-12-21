@@ -43,6 +43,10 @@ export async function advanceTranscript(config, fetcher, args) {
     if (!(e instanceof StoryError)) throw e;
     // A passing GitHub outage (retryable) is tried again on the next due reply; anything else
     // blocks automatic retries until the cause changes or the owner asks.
+    if (e.code === 'TAIL_TRUNCATED') {
+      return { status: 'CAPTURE_FAILED', ...base, code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}), retryable: false, retry_blocked_next: false,
+        guidance: 'Not saved: the tail you sent was shortened. Do not pass retry_blocked. On the next due reply send the unsaved messages complete and verbatim; if they are too many for one call, save them first with capture_visible_tail in consecutive parts.' };
+    }
     const retry = e.retryable === true;
     return { status: 'CAPTURE_FAILED', ...base, code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}), retryable: retry, retry_blocked_next: !retry,
       guidance: retry

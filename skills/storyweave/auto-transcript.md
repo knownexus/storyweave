@@ -22,6 +22,7 @@ Counting is deterministic and in code: every user turn that is not a lone `((not
 | `ALREADY_CAPTURED` | Nothing new. Start the next tail after the last two messages. |
 | `WRITES_DISABLED` | Due, but the server has writes off. Say so once; keep the tail. |
 | `CAPTURE_FAILED` | Not saved. Report the `code` once. Keep the full unsaved tail and pass `retry_blocked: true` on every later check until the cause is fixed or the owner asks for a retry. For a transient failure, wait until new text meets the thresholds again. |
+| `CAPTURE_FAILED` with code `TAIL_TRUNCATED` | Not saved because the tail you sent was shortened. Do not set `retry_blocked`; on the next due reply send the unsaved messages complete and verbatim, in consecutive `capture_visible_tail` parts if there are many. |
 | `RETRY_BLOCKED` | A write was deliberately not attempted. Fresh counts are returned. |
 
 Never claim a save unless the status is `CAPTURED` with `verified: true`. Never loop to turn a failure into a success.
