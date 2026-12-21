@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import shutil
 import subprocess
 import sys
@@ -50,11 +51,14 @@ class ValidateTests(unittest.TestCase):
         self.assertTrue(self.has('lacks the branch guard'))
 
     def test_checkpoint_must_be_in_ledger_once_real(self):
+        # Set the line outright: a story repo's MAIN no longer holds the template placeholder.
         state = self.tmp / 'canons/MAIN/00_CURRENT_STATE.md'
-        state.write_text(state.read_text().replace('MN-CP-YYYYMMDD-001', 'MN-CP-20260101-001'))
+        text, n = re.subn(r'^\*\*Current checkpoint:\*\*\s*`[^`]+`', '**Current checkpoint:** `MN-CP-19990101-001`', state.read_text(), count=1, flags=re.M)
+        self.assertEqual(n, 1)
+        state.write_text(text)
         self.assertTrue(self.has('not represented in its live ledger'))
         ledger = self.tmp / 'canons/MAIN/11_LIVE_SESSION_LEDGER.md'
-        ledger.write_text(ledger.read_text() + '\n## MN-CP-20260101-001\n')
+        ledger.write_text(ledger.read_text() + '\n## MN-CP-19990101-001\n')
         self.assertFalse(self.has('not represented'))
 
     def test_registry_problems(self):
