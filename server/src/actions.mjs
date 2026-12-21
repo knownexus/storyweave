@@ -5,7 +5,7 @@ import { availableTools } from './stories.mjs';
 
 const reads = new Set([
   'list_stories', 'open_story', 'switch_story', 'get_story_status', 'get_scene_context',
-  'continuity_lookup', 'get_knowledge_context', 'validate_draft', 'list_plot_points',
+  'continuity_lookup', 'read_transcript', 'get_knowledge_context', 'validate_draft', 'list_plot_points',
 ]);
 const json = (body, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },

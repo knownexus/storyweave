@@ -129,7 +129,7 @@ test('protocol methods: initialize, ping, tools/list, notifications, unknown', a
   assert.equal((await rpc('initialize', { protocolVersion: '1999' })).result.protocolVersion, '2025-06-18');
   assert.deepEqual((await rpc('ping')).result, {});
   const list = (await rpc('tools/list')).result.tools;
-  assert.deepEqual(list.map((t) => t.name), ['get_scene_context', 'continuity_lookup', 'capture_visible_tail', 'get_sync_status', 'prepare_sync', 'save_sync', 'prepare_checkpoint', 'save_checkpoint', 'get_knowledge_context', 'validate_draft', 'advance_transcript', 'list_plot_points', 'update_plot_points', 'save_chapter']);
+  assert.deepEqual(list.map((t) => t.name), ['get_scene_context', 'continuity_lookup', 'read_transcript', 'capture_visible_tail', 'get_sync_status', 'prepare_sync', 'save_sync', 'prepare_checkpoint', 'save_checkpoint', 'get_knowledge_context', 'validate_draft', 'advance_transcript', 'list_plot_points', 'update_plot_points', 'save_chapter']);
   assert.ok(list.every((t) => !('run' in t)));
   assert.deepEqual(list.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ['capture_visible_tail', 'save_sync', 'save_checkpoint', 'advance_transcript', 'update_plot_points', 'save_chapter']);
   assert.equal(await handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, { env }), null);

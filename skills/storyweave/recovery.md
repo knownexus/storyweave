@@ -34,7 +34,7 @@ Read this when `get_scene_context` or another call did not complete, when the ow
 
 ## Fallback: read the repository directly
 
-If the tools are missing or erroring, read the repository with whatever GitHub access you have and pin the commit SHA you read. Order: `control/branch_registry.yaml`, then `canons/<CANON>/00_CURRENT_STATE.md` (saved endpoint and active resume instruction), `11_LIVE_SESSION_LEDGER.md`, `transcripts/packages.yaml`, then the newest `CAP-*` files. Say that you used the fallback and which commit you pinned.
+If the tools are missing or erroring, or a tool returns only part of what you need (search excerpts when you need a whole transcript, say) and `read_transcript` cannot fill the gap, read the repository with whatever GitHub access you have. Do this without asking first and pin the commit SHA you read. Order: `control/branch_registry.yaml`, then `canons/<CANON>/00_CURRENT_STATE.md` (saved endpoint and active resume instruction), `11_LIVE_SESSION_LEDGER.md`, `transcripts/packages.yaml`, then the newest `CAP-*` files. Say that you used the fallback and which commit you pinned.
 
 ## Is the saved scene current?
 
@@ -43,4 +43,4 @@ Before answering "what is the current scene" or "is this up to date", compare th
 1. Note the endpoint (`TX-…`/`CAP-…` ID and message) in `00_CURRENT_STATE.md`.
 2. List the newest `CAP-*` files. Any capture newer than the endpoint is unsynced.
 3. Say so with the IDs. Never present the saved endpoint as the latest scene when newer captures exist.
-4. Newer captures are exact source, not canon. Read them to describe what happened, labelled unsynced. Promoting them needs an explicit sync or checkpoint, which this plugin does not provide yet: a checkpoint (see [checkpoint saving](checkpoint-save.md)) records the scene as PENDING, and the repository's own maintenance procedure promotes it. Offer that. Never reconstruct missing wording.
+4. Newer captures are exact source, not canon. Read them with `read_transcript` to describe what happened, labelled unsynced. Promoting them needs an explicit sync or checkpoint, which this plugin does not provide yet: a checkpoint (see [checkpoint saving](checkpoint-save.md)) records the scene as PENDING, and the repository's own maintenance procedure promotes it. Offer that. Never reconstruct missing wording.

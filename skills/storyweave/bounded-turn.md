@@ -1,5 +1,7 @@
 # Bounded turn procedure
 
+This procedure is for story turns: a roleplay reply or a guided passage. Maintenance the owner asks for (imports, captures, checkpoints, syncs) follows [multi-step jobs](SKILL.md#multi-step-jobs) instead and runs until the job is done.
+
 The tools retrieve evidence and save authorized data. You write the reply in the conversation. Do not search for an "advance scene" tool and do not call tools to obtain narrative.
 
 For an ordinary turn:
@@ -9,7 +11,7 @@ For an ordinary turn:
 - **Knowledge:** one `get_knowledge_context` when the reply turns on who knows what.
 - **Draft:** write one playable response, check it against the opened evidence, optionally run `validate_draft` once on it, present it.
 
-Most turns need no tool call at all. Treat five tool calls as the normal per-turn ceiling, not a target. If a mandatory check cannot be completed in that effort, stop with one focused out-of-character question; never skip an essential check and never cycle through tools.
+Most turns need no tool call at all. Treat five tool calls as the normal per-turn ceiling, not a target. If a mandatory check cannot be completed in that effort, stop with one focused out-of-character question; never skip an essential check and never cycle through tools. A fact you can get by reading the transcript in full ([transcript retrieval](transcript-retrieval.md)) is not a reason to stop: read it.
 
 ## Stopping rules
 
