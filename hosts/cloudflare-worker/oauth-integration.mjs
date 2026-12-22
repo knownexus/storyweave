@@ -79,7 +79,7 @@ try {
   assert.deepEqual(await call('list_stories'), { stories: ['test'] });
   assert.equal((await call('open_story', { story_id: 'test' })).status, 'OK');
   const schema = await (await req('/openapi.json')).json();
-  assert.equal(Object.keys(schema.paths).length, 9);
+  assert.equal(Object.keys(schema.paths).length, 10); // includes read_transcript
   const headers = { authorization: 'Bearer ' + 'c'.repeat(64) };
   assert.equal((await req('/actions/create_story', { method: 'POST', headers })).status, 404);
   assert.deepEqual(await (await req('/actions/list_stories', { headers })).json(), { stories: ['test'] });
