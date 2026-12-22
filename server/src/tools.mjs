@@ -9,6 +9,7 @@ import { listPlotPoints, updatePlotPoints, PP_TYPES, PP_STATUSES } from './plotp
 import { saveChapter } from './chapters.mjs';
 import { prepareSync, saveSync, syncStatus } from './sync.mjs';
 import { readTranscript } from './transcripts.mjs';
+import { saveSceneIndex } from './sceneindex.mjs';
 
 export const canon = { type: 'string', maxLength: 32, pattern: '^[A-Za-z0-9_-]+$', description: 'Registered canon ID, or omit to use the live registry primary.' };
 const pinned_sha = { type: 'string', pattern: '^[a-f0-9]{40}$', description: 'Optional commit from a previous get_scene_context; omit to ground at the latest head.' };
@@ -76,7 +77,7 @@ export const tools = [
   },
   {
     name: 'get_sync_status',
-    description: 'READ-ONLY. What is waiting to reach long-term canon: open (PENDING/PARTIAL) ledger entries oldest first with age and targets, captures after the saved endpoint, transcript packages awaiting semantic indexing, and search-index freshness. attention is true past the thresholds (default 5 open entries or 10 captures).',
+    description: 'READ-ONLY. What is waiting to reach long-term canon: open (PENDING/PARTIAL) ledger entries oldest first with age and targets, captures after the saved endpoint, transcript packages without a scene index (next_packages_to_index, oldest first), and search-index freshness. attention is true past the thresholds (default 5 open entries or 10 captures).',
     annotations: READ_ONLY,
     inputSchema: {
       type: 'object',
@@ -88,6 +89,41 @@ export const tools = [
       additionalProperties: false,
     },
     run: syncStatus,
+  },
+  {
+    name: 'save_scene_index',
+    description: 'WRITE (off unless the server sets STORYWEAVE_CHECKPOINT_WRITES=enabled), when the owner asks to index transcripts. Saves the scene index of one transcript package (TX-…): what happens in each scene, who is there and which messages hold it, so a moment can be found by meaning. Read the whole package with read_transcript first. Scenes must cover every message once, in order, with no gaps; out-of-character stretches are scenes too. Marks the package done in the same commit. Dry run by default: pass apply: true to commit.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canon,
+        id: { type: 'string', maxLength: 80, pattern: '^TX-[A-Z0-9_]+-\\d{8}-\\d{3,}$', description: 'The package ID, e.g. from next_packages_to_index.' },
+        scenes: {
+          type: 'array', minItems: 1, maxItems: 80,
+          items: {
+            type: 'object',
+            properties: {
+              from: { type: 'integer', minimum: 1, maximum: 1000000, description: 'First message number.' },
+              to: { type: 'integer', minimum: 1, maximum: 1000000, description: 'Last message number.' },
+              title: { type: 'string', minLength: 1, maxLength: 120 },
+              when: { type: 'string', minLength: 1, maxLength: 120, description: 'Story date and time as stated; "not stated" when it is not.' },
+              where: { type: 'string', minLength: 1, maxLength: 160 },
+              who: { type: 'array', maxItems: 40, items: { type: 'string', minLength: 1, maxLength: 80 }, description: 'Characters taking part, by registered name.' },
+              topics: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 80 }, description: 'Words someone would search for, including ones the text does not use.' },
+              summary: { type: 'string', minLength: 1, maxLength: 1200, description: 'What happens, only as the messages show it. No inference about motives or knowledge.' },
+            },
+            required: ['from', 'to', 'title', 'when', 'where', 'who', 'topics', 'summary'],
+            additionalProperties: false,
+          },
+        },
+        replace: { type: 'boolean', description: 'true: correct an existing, different scene index.' },
+        apply: { type: 'boolean', description: 'false (default): check only. true: commit.' },
+      },
+      required: ['id', 'scenes'],
+      additionalProperties: false,
+    },
+    run: saveSceneIndex,
   },
   {
     name: 'prepare_sync',

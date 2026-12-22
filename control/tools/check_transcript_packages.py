@@ -33,6 +33,33 @@ def registered_canons():
         out.append((m.group(1), f"TX-{declared.group(1) if declared else m.group(1)}-"))
     return out
 
+def check_scene_index(canon, canon_root, tid, total, index_text):
+    """A package marked semantic_index: done has a scene file covering messages 1..total exactly
+    (written by the server's save_scene_index); a pending one has none."""
+    entry = re.search(rf"^\s+id:\s*{re.escape(tid)}\s*$(.*?)(?=^\s*-\s|\Z)", index_text, flags=re.MULTILINE | re.DOTALL)
+    status = re.search(r"^\s+semantic_index:\s*(\S+)\s*$", entry.group(1), flags=re.MULTILINE) if entry else None
+    path = canon_root / f"transcripts/scenes/{tid}.md"
+    if not status or status.group(1) != "done":
+        if path.is_file():
+            fail(f"{path} exists but {tid} is not marked semantic_index: done")
+        return
+    if not path.is_file():
+        fail(f"{tid} is marked semantic_index: done but {path} is missing")
+        return
+    text = path.read_text(encoding="utf-8")
+    for marker in ("schema: storyweave-scene-index/v1", f"canon: {canon}", f"transcript_id: {tid}", f"messages: {total}"):
+        if not re.search(rf"^{re.escape(marker)}$", text, flags=re.MULTILINE):
+            fail(f"{path} header lacks '{marker}'")
+    expected = 1
+    for heading in re.findall(r"^## (.*)$", text, flags=re.MULTILINE):
+        span = re.match(r"(\d{4,})-(\d{4,}) — \S", heading)
+        if not span or int(span.group(1)) != expected or int(span.group(2)) < expected:
+            fail(f"{path} scene '{heading}' does not continue from message {expected}")
+            return
+        expected = int(span.group(2)) + 1
+    if expected != total + 1:
+        fail(f"{path} scenes end at message {expected - 1}, but {tid} has {total}")
+
 for canon, prefix in registered_canons():
     canon_root = Path("canons") / canon
     package_index = canon_root / "transcripts/packages.yaml"
@@ -181,6 +208,12 @@ for canon, prefix in registered_canons():
                 fail(f"shards do not cover complete legacy source {legacy_payload}: end {cursor}, source {len(legacy_bytes)}")
             if bytes(rebuilt) != legacy_bytes:
                 fail(f"shards do not reconstruct legacy source byte-for-byte: {legacy_payload}")
+
+        check_scene_index(canon, canon_root, tid, expected_message_start - 1, index_text)
+
+    for path in sorted((canon_root / "transcripts/scenes").glob("*.md")):
+        if not re.search(rf"^\s+id:\s*{re.escape(path.stem)}\s*$", index_text, flags=re.MULTILINE):
+            fail(f"{path} is a scene index for a package that is not registered")
 
     gap_pairs = re.findall(
         r"^\s+- id:\s*(GAP-[A-Z]+-[A-Z0-9-]+)\s*\n\s+path:\s*(\S+)\s*\n\s+status:\s*(\S+)\s*$",

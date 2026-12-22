@@ -62,6 +62,7 @@ def story_values(root: Path) -> dict[str, str]:
         "BRANCH": str(repo.get("branch") or "main"),
         "COMMAND_HINT": "",
         "SYNC_HINT": "",
+        "INDEX_HINT": "",
         "REPO_OR_TODO": f"{owner}/{name}",
         "_app_id": gpt.get("app_id"),
         "_website_url": gpt.get("website_url"),
@@ -84,7 +85,7 @@ def copy_tree(src: Path, dst: Path, values: dict[str, str]) -> None:
 
 
 def build_claude_code(root: Path, out: Path, values: dict[str, str]) -> Path:
-    values = {**values, "COMMAND_HINT": ", `/storyweave:transcript`", "SYNC_HINT": ", `/storyweave:sync`"}
+    values = {**values, "COMMAND_HINT": ", `/storyweave:transcript`", "SYNC_HINT": ", `/storyweave:sync`", "INDEX_HINT": ", `/storyweave:index`"}
     dest = out / "claude-code"
     if dest.exists():
         shutil.rmtree(dest)

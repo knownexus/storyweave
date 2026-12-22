@@ -3,7 +3,7 @@ import { fail } from './errors.mjs';
 import { openCanon, parseState } from './scene.mjs';
 
 const CAP = /^CAP-([A-Z0-9_]+)-\d{8}-\d{6}$/;
-const TX = /^TX-[A-Z0-9_]+-\d{8}-\d{3,}$/;
+export const TX = /^TX-[A-Z0-9_]+-\d{8}-\d{3,}$/;
 const ROLE_LINE = /^### (USER|ASSISTANT)[ \t]*\r?$/m;
 const DEFAULT_CHARS = 60_000;
 const LIST_MAX = 50;
@@ -31,9 +31,9 @@ function numbered(text, first, path) {
   return splitMessages(text.slice(at)).map((m, i) => ({ n: first + i, role: m.role, text: m.body }));
 }
 
-async function packageIndex(snapshot, base) {
+export async function packageIndex(snapshot, base) {
   const index = await snapshot.optional(`${base}/transcripts/packages.yaml`);
-  return index ? listBlocks(index.text, 'packages').filter((p) => p.id && p.manifest) : [];
+  return index ? listBlocks(index.text, 'packages').filter((p) => p.id) : [];
 }
 
 async function listing(snapshot, canon) {
@@ -65,10 +65,10 @@ async function loadCapture(snapshot, canon, id) {
   return { kind: 'capture', paths: [path], captured_at, total: messages.length, parts: [{ start: 1, end: messages.length, load: async () => messages }] };
 }
 
-async function loadPackage(snapshot, canon, id) {
+export async function loadPackage(snapshot, canon, id) {
   const base = canon.path;
   const entry = (await packageIndex(snapshot, base)).find((p) => p.id === id);
-  if (!entry) fail('TRANSCRIPT_NOT_FOUND', `No transcript package ${id} in ${base}/transcripts/packages.yaml.`);
+  if (!entry?.manifest) fail('TRANSCRIPT_NOT_FOUND', `No transcript package ${id} in ${base}/transcripts/packages.yaml.`);
   const manifestPath = join(base, entry.manifest);
   const manifest = await snapshot.read(manifestPath);
   const parts = listBlocks(manifest.text, 'parts')

@@ -31,6 +31,7 @@ Inside the selected canon use the order in `story.yaml` `authority_order` (defau
 - `11_LIVE_SESSION_LEDGER.md` holds checkpoint and sync entries. A PENDING entry has not yet been merged into long-term authority files.
 - Current state plus PENDING ledger must suffice to recover the durable story state without the previous chat. If unsaved events never reached a checkpoint, say the durable record ends at the last checkpoint rather than inventing the rest.
 - Transcripts are immutable evidence (`CAP-*` captures and `TX-*` packages). Exact text is never reconstructed from memory; record a precise GAP instead.
+- Each package can have a scene index (`transcripts/scenes/TX-*.md`, written by `save_scene_index` when the owner asks). It is a finding aid: never canon, never quoted as wording. `semantic_index: pending` in `packages.yaml` only means it has not been written; it blocks nothing, and is never changed to `done` by hand.
 
 ---
 
