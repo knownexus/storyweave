@@ -13,6 +13,8 @@ Use it without asking the owner, whenever the work needs saved wording:
 
 Excerpts are never a reason to stop and ask. If `continuity_lookup` shows that a passage exists, open it here.
 
+A `continuity_lookup` hit with authority `scene_index` is a summary from the [scene index](scene-index.md). Its heading gives the message numbers and its `Package` line the ID: open them here with `from` / `to` before quoting or relying on it.
+
 ## How
 
 1. **Don't know the ID?** Call `read_transcript` with no `id`. It lists the newest captures and packages and the state's `saved_endpoint`.

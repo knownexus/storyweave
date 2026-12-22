@@ -14,8 +14,9 @@ Two sources per registered canon:
 
 Each package is sharded into exact byte slices of its legacy source (~100 messages,
 hard max 130, cuts only before a user message), registered in ``packages.yaml`` with
-``semantic_index: pending`` and listed in the canon's transcript index. Callback
-indexing, GAP resolution and canon promotion stay with ``[[sync]]`` (00b section 12).
+``semantic_index: pending`` and listed in the canon's transcript index. The server's
+``save_scene_index`` writes each package's scene index and marks it done; GAP resolution and
+canon promotion stay with ``[[sync]]`` (00b section 12).
 
 Dry run by default; ``--apply`` writes. Re-running is a no-op once everything is packaged.
 """
@@ -203,7 +204,7 @@ def index_row(root: Path, canon_path: str, tid: str, date: str, title: str, note
     path = root / canon_path / '12_TRANSCRIPT_INDEX.md'
     lines = path.read_text(encoding='utf-8').split('\n')
     order = 1 + max((int(m.group(1)) for m in (re.match(r'^\| (\d+) \| `TX-', line) for line in lines) if m), default=0)
-    row = f'| {order:03d} | `{tid}` | {date} | {title} | {note}; semantic index pending (`[[sync]]`) |'
+    row = f'| {order:03d} | `{tid}` | {date} | {title} | {note}; semantic index pending (`[[sync]]`) |'  # save_scene_index replaces this note
     heading = next((i for i, line in enumerate(lines) if re.match(r'^## Imported .*packages', line)), None)
     if heading is None:
         lines += ['', '## Imported packages', '', '| Order | Package ID | Date | Source | Coverage / note |',

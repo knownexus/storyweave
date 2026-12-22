@@ -99,7 +99,8 @@ export async function continuityLookup(config, fetcher, args) {
   };
 }
 
-const TRANSCRIPT_NOTE = 'transcript_evidence is what was said in a session: not proof of who knows it, and not canon until synced. Canon results outrank it.';
+const TRANSCRIPT_NOTE = 'transcript_evidence is what was said in a session: not proof of who knows it, and not canon until synced. Canon results outrank it. Hits with authority scene_index are summaries: open their Package and message numbers with read_transcript before relying on or quoting them.';
+const transcriptAuthority = (path) => (path.includes('/transcripts/scenes/') ? 'scene_index' : 'transcript_evidence');
 const LIVE_CANON_MAX = 15;
 const LIVE_TRANSCRIPT_MAX = 6;
 const SCAN_MAX = 40;
@@ -166,7 +167,7 @@ async function indexedSearch(snapshot, canon, index, { qt, query, scope, limit, 
   };
   const results = merge(canonHits.map((h, i) => reopen(h, canonSources[i])), liveHits(liveCanonSources, qt, authority));
   const transcript = wantTranscripts
-    ? merge(txHits.map((h, i) => reopen(h, txSources[i], 'transcript_evidence')), liveHits(liveTxSources, qt, () => 'transcript_evidence'))
+    ? merge(txHits.map((h, i) => reopen(h, txSources[i], transcriptAuthority(h.path))), liveHits(liveTxSources, qt, transcriptAuthority))
     : null;
   return {
     query_tokens: ranked.terms,

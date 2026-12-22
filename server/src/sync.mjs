@@ -2,6 +2,7 @@ import { applyEdits } from './checkpoint.mjs';
 import { commitFiles } from './commit.mjs';
 import { fail } from './errors.mjs';
 import { openCanon, parseState } from './scene.mjs';
+import { pendingPackages } from './sceneindex.mjs';
 import { indexable, openIndex } from './searchindex.mjs';
 import { sha256 } from './snapshot.mjs';
 import { open, seal } from './write.mjs';
@@ -81,10 +82,10 @@ function attention(pending, captures, limits) {
 export async function syncStatus(config, fetcher, args) {
   const { snapshot, canon } = await openCanon(config, fetcher, args);
   const base = canon.path;
-  const [state, ledger, packages] = await Promise.all([
+  const [state, ledger, unindexed] = await Promise.all([
     snapshot.read(`${base}/00_CURRENT_STATE.md`),
     snapshot.read(`${base}/11_LIVE_SESSION_LEDGER.md`),
-    snapshot.optional(`${base}/transcripts/packages.yaml`),
+    pendingPackages(snapshot, base),
   ]);
   const now = Date.now();
   const info = parseState(state.text);
@@ -102,7 +103,8 @@ export async function syncStatus(config, fetcher, args) {
     saved_endpoint: info.saved_endpoint,
     open_entries: waiting.map((e) => ({ id: e.id, title: e.title, label: e.label, age_days: ageDays(e.date, now), targets: e.targets, source: e.source })),
     captures_after_endpoint: caps,
-    packages_awaiting_semantic_index: (packages?.text.match(/^\s*semantic_index:\s*pending\s*$/gm) ?? []).length,
+    packages_awaiting_semantic_index: unindexed.length,
+    ...(unindexed.length ? { next_packages_to_index: unindexed.slice(0, 10), scene_index_note: 'These packages have no scene index yet. Nothing is blocked: their full text is searchable. Write one with save_scene_index when the owner asks.' } : {}),
     search_index: await indexFreshness(config, snapshot, canon, tree),
     attention: reasons.length > 0,
     reasons,

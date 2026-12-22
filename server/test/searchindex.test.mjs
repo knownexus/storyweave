@@ -78,6 +78,16 @@ test('indexed lookup: deep files, transcripts kept apart, aliases, fresh status,
   assert.ok(canonOnly.results.every((r) => !r.path.includes('/transcripts/')));
 });
 
+test('scene index hits are found by topic and marked scene_index, indexed or live', async () => {
+  const files = { ...BASE, 'canons/MAIN/transcripts/scenes/TX-MN-20260101-001.md': '# Scene index\n\n## 0001-0002 — Heirloom\n\n- **Package:** TX-MN-20260101-001\n- **Topics:** heirloom, bereavement\n\nCole explains the lantern.\n' };
+  for (const index of [buildIndex(files), buildIndex(BASE)]) {
+    const { v } = await lookup({ query: 'heirloom bereavement' }, files, index);
+    assert.equal(v.transcript_evidence[0].authority, 'scene_index');
+    assert.match(v.transcript_evidence[0].text, /0001-0002/);
+    assert.equal(v.results.length, 0);
+  }
+});
+
 test('files changed since the index are scanned live, never trusted from the stale index', async () => {
   const index = buildIndex(BASE);
   const changed = { ...BASE, 'canons/MAIN/reference/deep/Notes.md': '# Notes\n\nThe storm bell was recast in silver after the fire.\n', 'canons/MAIN/09_Open_Questions.md': '# Questions\n\nWho rang the storm bell at midnight?\n' };

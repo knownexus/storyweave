@@ -25,7 +25,7 @@ test('stdio transport: line-delimited JSON-RPC end to end (no network needed)', 
   assert.equal(lines.length, 4, 'the notification gets no reply');
   const byId = (id) => lines.find((l) => l.id === id);
   assert.equal(byId(1).result.serverInfo.name, 'Storyweave');
-  assert.equal(byId(2).result.tools.length, 15);
+  assert.equal(byId(2).result.tools.length, 16);
   assert.equal(lines.find((l) => l.error?.code === -32700).id, null);
   assert.equal(byId(3).result.structuredContent.code, 'CONFIG_REPO', 'unconfigured server fails closed without calling GitHub');
 });

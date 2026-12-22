@@ -30,6 +30,7 @@ Create forks from a verified durable endpoint into a new `canons/<ID>/` (see `00
 | `/transcript` | Capture the visible tail as one immutable `CAP-*` file (`control/tools/live_transcript_capture.py`). |
 | `[[checkpoint]]` | Capture, then rewrite state and append a PENDING ledger entry in one commit. |
 | `[[sync]]` | Capture, then merge PENDING entries into long-term authority in one commit. |
+| "index the transcripts" | Write the scene index of each package still marked `semantic_index: pending` (`save_scene_index`). |
 
 ### Scene registry and time
 
