@@ -46,7 +46,7 @@ export const openEntries = (entries) => entries.filter((e) => OPEN.has(e.label) 
 const ageDays = (date, now) => (date ? Math.max(0, Math.floor((now - Date.parse(`${date}T00:00:00Z`)) / DAY)) : null);
 
 /** Captures committed after the one the state's saved endpoint names (null when the endpoint is not a capture). */
-function capturesAfter(tree, canon, endpoint) {
+export function capturesAfter(tree, canon, endpoint) {
   const root = canon.capture_root?.replace(/\/$/, '');
   if (!root) return null;
   const seq = CAP_SEQ.exec(String(endpoint ?? '').split('#')[0])?.[1];

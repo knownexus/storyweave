@@ -3,6 +3,7 @@ import { openCanon } from './open.mjs';
 import { chapterDirPath, listChapters, currentChapter, lastChapter } from './chapters.mjs';
 import { loadPlotPoints, duePlotPoints } from './plotpoints.mjs';
 import { backlogSummary } from './sync.mjs';
+import { sceneBriefing } from './briefing.mjs';
 
 const field = (text, re) => re.exec(text)?.[1]?.trim() ?? null;
 
@@ -60,6 +61,13 @@ export async function sceneContext(config, fetcher, args) {
     const points = await loadPlotPoints(snapshot, canon);
     extra = { current_chapter: current, plot_points_due: duePlotPoints(points, current), last_chapter: lastChapter(chapters) };
   }
+  const parsed = parseState(state.text);
+  const { pending_entries, ...briefing } = await sceneBriefing(snapshot, canon, {
+    endpoint: parsed.saved_endpoint,
+    presentIds: scene_ids?.present,
+    ledgerText: ledger.text,
+  });
+  const entryText = new Map(pending_entries.map((e) => [e.id, e.text]));
   return {
     status: 'OK',
     mode,
@@ -67,11 +75,12 @@ export async function sceneContext(config, fetcher, args) {
     canon: canon.id,
     registered_canons: Object.keys(registry.branches),
     grounding_sha: snapshot.sha,
-    scene: parseState(state.text),
+    scene: parsed,
     scene_ids,
     current_state: state.text.slice(0, TEXT_LIMIT),
     current_state_truncated: state.text.length > TEXT_LIMIT,
-    pending_ledger_entries: pending,
+    pending_ledger_entries: pending.map((e) => ({ ...e, text: entryText.get(e.heading.split(' ')[0]) ?? null })),
+    ...briefing,
     backlog: await backlogSummary(snapshot, canon, state.text, ledger.text),
     on_demand: [rules.path, invariants?.path].filter(Boolean),
     provenance: snapshot.provenance(),

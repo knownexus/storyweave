@@ -19,6 +19,8 @@ its installed framework version in `storyweave.lock.json`.
 
 ## MCP server (`server/`)
 
+`get_scene_context` also returns a bounded briefing: the last saved messages, the present characters' bible and relationship lines, open threads, upcoming appointments and the text of unsynced ledger entries.
+
 Host-neutral, dependency-free ESM (Node 22+). Tools: `get_scene_context`, `continuity_lookup` and `read_transcript` (read-only; the last returns the exact saved text of a `CAP-*` capture or `TX-*` package by message number, paged), and `capture_visible_tail` (write: dry run by default, and refused unless the server sets `STORYWEAVE_CHECKPOINT_WRITES=enabled`; uses `GITHUB_WRITE_TOKEN` if set).
 Run over stdio: `STORYWEAVE_REPO=owner/name GITHUB_TOKEN=... node server/src/stdio.mjs`.
 As a Cloudflare Worker: build the OAuth-protected deployment with `python3 scripts/build_hosts.py --host cloudflare-worker`; never expose the raw `server/src/http.mjs` transport directly. See `hosts/cloudflare-worker/README.md`. Test with `cd server && npm test`.
