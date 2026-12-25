@@ -18,7 +18,7 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: t
 export const tools = [
   {
     name: 'get_scene_context',
-    description: 'Call before persistent roleplay. Reads the live canonical branch, resolves the canon from the registry, pins every read to one commit, and returns the saved scene, current state, PENDING ledger entries and provenance.',
+    description: 'Call before persistent roleplay. Reads the live canonical branch, resolves the canon from the registry, pins every read to one commit, and returns the saved scene, current state, the last saved messages (recent_transcript), the present characters\' bible and relationship lines (cast), open threads, coming appointments, PENDING ledger entries with their text, and provenance.',
     annotations: READ_ONLY,
     inputSchema: { type: 'object', properties: { canon, pinned_sha }, additionalProperties: false },
     run: sceneContext,

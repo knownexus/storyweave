@@ -138,3 +138,26 @@ export async function readTranscript(config, fetcher, args) {
     evidence: 'Exact saved wording: what was said, not canon. Quote it; never paraphrase it into a save.',
   };
 }
+
+/**
+ * The last `count` messages up to `upto` (default: the end), oldest first. Each is cut to `each`
+ * characters and the oldest are dropped until the total fits `max`.
+ */
+export async function tailTranscript(snapshot, canon, id, { upto, count, max, each }) {
+  const t = await (CAP.test(id) ? loadCapture(snapshot, canon, id) : loadPackage(snapshot, canon, id));
+  const to = Math.min(upto ?? t.total, t.total);
+  const from = Math.max(1, to - count + 1);
+  const found = [];
+  for (const part of t.parts.filter((p) => p.end >= from && p.start <= to).sort((a, b) => a.start - b.start)) {
+    for (const m of await part.load()) if (m.n >= from && m.n <= to) found.push(m);
+  }
+  const messages = [];
+  let used = 0;
+  for (const m of found.reverse()) {
+    const text = m.text.length > each ? `${m.text.slice(0, each)}…` : m.text;
+    if (messages.length && used + text.length > max) break;
+    messages.unshift({ ...m, text });
+    used += text.length;
+  }
+  return { id, from: messages[0]?.n ?? from, to, total_messages: t.total, messages };
+}

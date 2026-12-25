@@ -46,7 +46,7 @@ Read [bounded turn procedure](bounded-turn.md) first. If a tool failed, the owne
 
 | Tool | Kind | Use |
 |---|---|---|
-| `get_scene_context` | read | Ground a session: resolves the canon, pins one commit, returns the saved scene, current state, PENDING ledger entries, a short `backlog` and provenance. |
+| `get_scene_context` | read | Ground a session: resolves the canon, pins one commit, returns the saved scene, current state, the last saved messages, the present cast, open threads, what is coming up, PENDING ledger entries with their text, a short `backlog` and provenance. |
 | `continuity_lookup` | read | Find cited canon lines for a name, fact or phrase, and what was said in transcripts (`transcript_evidence`, not canon). `scope`: `canon`, `transcripts` or `all` (default). A miss is not proof a fact is absent. |
 | `read_transcript` | read | The exact saved text of one capture (`CAP-…`) or package (`TX-…`), whole messages by number, paged. No `id` lists them. Use it instead of `continuity_lookup` when you need complete text. |
 | `capture_visible_tail` | write | Save the exact visible chat tail as one immutable capture. Dry run unless `apply: true`; refused unless the server enables writes. |
@@ -70,6 +70,7 @@ The live canonical branch overrides your memory, summaries and earlier conversat
 ## Normal turn
 
 1. **Ground once per scene.** Call `get_scene_context` at the start of a session, on an explicit start/refresh, or when the scene changes; reuse its `grounding_sha` as `pinned_sha` afterwards. If the repository cannot be verified, do not resume persistent roleplay.
+   **Read all of the packet before your first reply.** `recent_transcript` shows how the story last sounded and exactly where it stopped: continue its voices and do not replay or contradict it. `cast` holds the present characters' bible lines and relationships, `open_threads` and `coming_up` what is unresolved and due, and each PENDING entry's `text` what canon has not absorbed yet. These are excerpts: use `continuity_lookup` for anything cut or missing, including everyone not present. `recent_transcript` is evidence of what was said, not canon, and it does not prove who knows something. If `briefing_warnings` names a part, say what could not be loaded.
 2. **Parse the turn.** `*asterisks*` are actions, plain text is speech, `((double parentheses))` is out-of-character and never an in-story event or character knowledge. `[[start]]`, `[[checkpoint]]`, `[[sync]]`, `[[refresh]]` and `[[mode …]]` are reserved controls; any other `[[text]]` is an explicit retcon.
 3. **Check what the reply depends on.** For anything a character may or may not know, call `get_knowledge_context` once for the characters involved. For an established fact, promise, relationship, hidden knowledge or exact wording, use `continuity_lookup` once per distinct fact and reuse what you already opened. Preserve unknowns: never invent an answer to something canon leaves open.
 4. **Write the reply.** Keep each character's own voice, motives and agency; never decide for the owner's character. One final version, no retractions.
